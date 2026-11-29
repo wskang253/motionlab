@@ -226,7 +226,7 @@ export function realCompareRows(left:DemoOverlay,right:DemoOverlay,a:DemoRep,b:D
 }
 
 /** GitHub button target: NEXT_PUBLIC_GITHUB_URL, else SITE_GITHUB below. Only plain https://github.com/<owner>/<repo>. */
-export const SITE_GITHUB='';
+export const SITE_GITHUB='https://github.com/wskang253/motionlab';  // public team repository (2026-11-29)
 export function githubProjectUrl(value:string|undefined):string|null{
  if(!value)return null;
  try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='github.com'&&/^\/[\w.-]+\/[\w.-]+\/?$/.test(u.pathname)&&!u.username&&!u.password&&!u.search&&!u.hash?u.href:null;}catch{return null;}
