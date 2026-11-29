@@ -1,0 +1,48 @@
+.runtime/
+work/
+dataset/
+**/.env
+**/.env.local
+**/.env.*.local
+**/.venv/
+**/.venv-*/
+**/node_modules/
+**/.next/
+**/.next-offline/
+**/__pycache__/
+**/.pytest_cache/
+**/.run/
+**/.vercel/
+motionlab/backend/data/
+*.log
+*.tsbuildinfo
+/api_key.txt
+
+# Model files: motionlab/.gitignore keeps only manifest.json, licenses and the VideoPose3D model definition.
+# Weights, archives, recordings and databases are never committed (AGENTS.md).
+*.onnx
+*.bin
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.task
+*.zip
+*.tar.gz
+*.pptx
+*.webm
+*.mp4
+*.mov
+*.MOV
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Teammate repository copy (has its own public upstream) and font files.
+팀원운동분석모델_원판/
+Paperlogy-1.001/
+
+# Generated browser-only export of the actual offline UI (rebuilt before Vercel CLI deploy).
+motionlab/public/app-preview/
+
+motionlab/.next-app-preview/

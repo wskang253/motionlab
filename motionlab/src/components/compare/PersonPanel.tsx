@@ -1,0 +1,23 @@
+'use client';
+import {useEffect,type VideoHTMLAttributes} from 'react';
+import {Loader2,Plus,RefreshCw,TriangleAlert} from 'lucide-react';
+import {phaseLabel,statusName,type Analysis,type Exercise,type PoseFrame} from '../../lib/types';
+import {PoseCanvas} from '../PoseCanvas';
+import {Pose3D,type PoseView} from '../Pose3D';
+import {wristTrails3D,type PoseGuides} from '../../lib/pose3dview';
+import {clock,type ViewMode} from './shared';
+
+export function PersonPanel({role,name,data,frame,url,element,bind,color,color3d,state,stage,progress,mode,overlay2d,guides,style,view,rotation,onRotate,time,note,videoProps,onUpload,onRetry,uploadNote,badge,pending,busy,roleLabel,angles=false,exercise,aspect,poseGuides,wrist=false}:{role:'mine'|'expert';name:string;data:Analysis|null;frame:PoseFrame|null;url?:string;element:HTMLVideoElement|null;bind:(el:HTMLVideoElement|null)=>void;color?:string;color3d?:string;state?:string;stage?:string;progress?:number;mode:ViewMode;overlay2d:boolean;guides:boolean;style:'stick'|'body';view:PoseView;rotation:number;onRotate:(angle:number)=>void;time:number;note?:string;videoProps:VideoHTMLAttributes<HTMLVideoElement>;onUpload?:()=>void;onRetry?:()=>void;uploadNote?:string;badge?:string;pending?:boolean;busy?:boolean;roleLabel?:string;angles?:boolean;exercise?:Exercise;aspect?:number;poseGuides?:PoseGuides;wrist?:boolean}){
+ // Removing src does not unload a <video>: without load() the deleted/switched reference's last frame keeps painting and stays seekable.
+ useEffect(()=>{if(!url&&element&&(element.currentSrc||element.readyState>0)){element.removeAttribute('src');element.load();}},[url,element]);
+ const working=state==='queued'||state==='processing',failed=state==='failed'||state==='cancelled',videoHidden=mode==='3d';
+ const status=frame?'관절 추정':state?statusName(state):role==='expert'?(pending?'비교 대상 불러오는 중':'비교 대상 선택 대기'):'영상 준비 중';
+ return <article className={`cmp-person ${role}`} aria-label={`${role==='mine'?'내 운동':'비교 대상'} ${name}`}>
+  <header><span className="cmp-role">{role==='mine'?'나':roleLabel||'기준'}</span><strong>{name}</strong>{badge&&<span className="cmp-sample-badge">{badge}</span>}<span className="cmp-person-time"><b>{clock(time)}</b>{note&&<small>{note}</small>}</span></header>
+  <div className={`cmp-video${videoHidden?' clock-only':''}`} style={aspect&&!videoHidden?{['--cell-aspect' as string]:String(aspect),['--native-aspect' as string]:String(element?.videoWidth&&element.videoHeight?element.videoWidth/element.videoHeight:aspect)}:undefined}><video ref={bind} src={url||undefined} playsInline muted preload="metadata" {...videoProps}/>{overlay2d&&!videoHidden&&url&&<PoseCanvas frame={frame} frames={data?.frames} video={element} color={color} guides={guides} angles={angles} exercise={exercise} trail={wrist?data?.repetitions:null}/>}
+   {!url&&<div className="cmp-empty">{role==='expert'&&pending?<><Loader2 size={22} className="spin" aria-hidden="true"/><span>비교 대상 불러오는 중</span></>:role==='expert'?<><Plus size={24} aria-hidden="true"/><span>내 이전 기록이나 기준 동작을 골라 주세요</span><small>같은 종목, 같은 촬영 방향일수록 비교하기 쉬워요.</small>{onUpload&&<button type="button" className="cmp-btn secondary" disabled={busy||!!uploadNote} onClick={onUpload}>내 기준 동작 영상 올리기</button>}{uploadNote&&<small className="cmp-empty-note">{uploadNote}</small>}</>:<><Loader2 size={22} className="spin" aria-hidden="true"/><span>영상 준비 중</span></>}</div>}
+  </div>
+  {(mode==='3d'||mode==='split')&&<div className={`cmp-skeleton${mode==='3d'?' tall':''}`}><Pose3D exercise={exercise} points={frame?.keypoints3d??[]} style={style} view={view} rotation={rotation} onRotate={onRotate} guides={poseGuides??guides} basis={data?.frames.find(f=>f.keypoints3d?.length===17)?.keypoints3d} trail={wrist&&data?wristTrails3D(data.frames,data.repetitions,time):undefined}/>{!frame?.keypoints3d?.length&&<div className="cmp-empty soft"><span>{!data?(failed?'분석 실패':working?(stage||'분석 중'):role==='expert'&&!url?'기준 동작 영상 대기':'분석 후 3D가 표시됩니다'):'이 순간의 3D 관절을 추정하지 못했습니다.'}</span><small>{data&&data.pose3d_status!=='ready'?data.pose3d_message:data?'다른 순간으로 이동하거나 2D 자세를 확인하세요.':''}</small></div>}</div>}
+  <footer><span>{status}</span>{working?<small className="cmp-progress"><Loader2 size={13} className="spin" aria-hidden="true"/>{stage||'분석 중'}{progress?` · ${Math.round(progress)}%`:''}</small>:failed?<small className="cmp-failed"><TriangleAlert size={13} aria-hidden="true"/>{statusName(state!)}{onRetry&&<button type="button" className="cmp-link" disabled={busy} onClick={onRetry}><RefreshCw size={13} aria-hidden="true"/>다시 분석</button>}</small>:<small>{data?`${data.rep_count}회 검출`:stage||''}</small>}</footer>
+ </article>;
+}

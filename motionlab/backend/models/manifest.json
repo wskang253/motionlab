@@ -1,0 +1,121 @@
+{
+  "detector": {
+    "file": "yolox-tiny.onnx",
+    "source": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_tiny_8xb8-300e_humanart-6f3252f9.zip",
+    "archive_sha256": "36e09ca555916253fa1b5d51bec01e48e98e1f0af966c51ce3e844d8c8fc4cfc",
+    "sha256": "ceb11c07298f95c50d7c5abeb906d03340c85f23aa79e3e66966e7fb6c307250",
+    "kind": "YOLOX",
+    "input_size": [
+      416,
+      416
+    ],
+    "label": "YOLOX-tiny-HumanArt"
+  },
+  "pose": {
+    "file": "rtmpose-m-halpe26.onnx",
+    "source": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605.zip",
+    "archive_sha256": "55b81170e236040b59fc792ad0a8315301ac4c079a3bdb1095d838aad3088d18",
+    "sha256": "26f3a19e61304a600dfb82d1001d41d24343b89fc70a33ffc84657e0b0bf2ecf",
+    "kind": "RTMPose",
+    "input_size": [
+      192,
+      256
+    ],
+    "skeleton": "Halpe26",
+    "label": "RTMPose-m-body7-Halpe26-20230605",
+    "name": "rtmpose-m-halpe26"
+  },
+  "version": "YOLOX-tiny-HumanArt+RTMPose-m-body7-Halpe26-20230605",
+  "notice": "Public pretrained models. This app does not reproduce the PPT's trained ST-GCN/AGCN/TCN results.",
+  "pose3d": {
+    "kind": "VideoPose3D",
+    "license": "CC-BY-NC-4.0",
+    "files": {
+      "pretrained_h36m_detectron_coco.bin": {
+        "source": "https://dl.fbaipublicfiles.com/video-pose-3d/pretrained_h36m_detectron_coco.bin",
+        "sha256": "d3219e005b50591f694da5cbaf6849f060d6b2cf895864a779f8a992ac63a232"
+      },
+      "model.py": {
+        "source": "https://raw.githubusercontent.com/facebookresearch/VideoPose3D/main/common/model.py",
+        "sha256": "2973477c5babb4402006a0137ea00e7ef141b12ab2d10991db851f08b0da2e65"
+      },
+      "LICENSE": {
+        "source": "https://raw.githubusercontent.com/facebookresearch/VideoPose3D/main/LICENSE",
+        "sha256": "20ba73d33a42ea3eae02698606205d579fb12c007fdda9075275aba06f718aa1"
+      },
+      "INFERENCE.md": {
+        "source": "https://raw.githubusercontent.com/facebookresearch/VideoPose3D/main/INFERENCE.md",
+        "sha256": "a3a192e8bc6a573a357a49b9a90435c3f5982b25540d3e5162d48c35cca147bb"
+      },
+      "videopose3d_h36m_243.onnx": {
+        "source": "exported by backend/scripts/export_videopose3d_onnx.py",
+        "from_sha256": "d3219e005b50591f694da5cbaf6849f060d6b2cf895864a779f8a992ac63a232",
+        "sha256": "12407afe0b66a98966b54d3fe0b62a6d2ba69839ce5f3284902c2e3e617217ad",
+        "opset": 17,
+        "torch": "2.14.1+cpu",
+        "max_abs_diff_vs_torch": 1.103e-06
+      }
+    },
+    "input_skeleton": "COCO17",
+    "output_skeleton": "Human3.6M17",
+    "receptive_field": 243
+  },
+  "pose_models": {
+    "rtmpose-s-coco17": {
+      "file": "rtmpose-s.onnx",
+      "source": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-s_simcc-body7_pt-body7_420e-256x192-acd4a1ef_20230504.zip",
+      "archive_sha256": "7673922e531014906ca4f0f239b7e233b740146a10b632deaa2a28d45470d802",
+      "sha256": "9aeb635b83f86aea45cf45d85798f7eba1a162de8e0d721c44e54fe5eebaf47d",
+      "kind": "RTMPose",
+      "input_size": [
+        192,
+        256
+      ],
+      "skeleton": "COCO17",
+      "label": "RTMPose-s-body7-20230504",
+      "name": "rtmpose-s-coco17"
+    },
+    "rtmpose-m-coco17": {
+      "file": "rtmpose-m.onnx",
+      "source": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504.zip",
+      "archive_sha256": "f7fbb6c5c11a1bb70f3d445e4ddec5d144ea89ad5649c081ef976f9b24a0b741",
+      "sha256": "5c0a4bf67953e6d2ac43ce15e77dc9d5d354ae18430a47d2c5963a7bc5683e3c",
+      "kind": "RTMPose",
+      "input_size": [
+        192,
+        256
+      ],
+      "skeleton": "COCO17",
+      "label": "RTMPose-m-body7-20230504",
+      "name": "rtmpose-m-coco17"
+    },
+    "rtmpose-m-halpe26": {
+      "file": "rtmpose-m-halpe26.onnx",
+      "source": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605.zip",
+      "archive_sha256": "55b81170e236040b59fc792ad0a8315301ac4c079a3bdb1095d838aad3088d18",
+      "sha256": "26f3a19e61304a600dfb82d1001d41d24343b89fc70a33ffc84657e0b0bf2ecf",
+      "kind": "RTMPose",
+      "input_size": [
+        192,
+        256
+      ],
+      "skeleton": "Halpe26",
+      "label": "RTMPose-m-body7-Halpe26-20230605",
+      "name": "rtmpose-m-halpe26"
+    },
+    "rtmpose-s-halpe26": {
+      "file": "rtmpose-s-halpe26.onnx",
+      "source": "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-s_simcc-body7_pt-body7-halpe26_700e-256x192-7f134165_20230605.zip",
+      "archive_sha256": "0b3d2545ab048c403c3824af8320f0842c52570f5bc1b6745087749f4fef3a28",
+      "sha256": "85c5d669aa0b0c7969799ea9e0620d3b8c1d3c2b6878243e98a1ef8351457986",
+      "kind": "RTMPose",
+      "input_size": [
+        192,
+        256
+      ],
+      "skeleton": "Halpe26",
+      "label": "RTMPose-s-body7-Halpe26-20230605",
+      "name": "rtmpose-s-halpe26"
+    }
+  }
+}

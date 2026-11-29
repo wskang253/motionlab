@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>MotionLab 앱 체험 열기</title>
+<style>body{margin:0;min-height:100dvh;display:grid;place-content:center;background:#f7f8fa;color:#191f28;font:16px/1.7 Arial,"Malgun Gothic",sans-serif;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:24px;margin:0 0 12px}p{margin:0;color:#4e5968;max-width:480px}button{margin:20px auto 0;padding:12px 20px;background:#1b64da;color:white;border:0;border-radius:12px;font-size:16px;cursor:pointer}</style></head>
+<body><main><h1 id="title">실제 앱 화면을 열고 있어요</h1><p id="message">공개 예시 영상과 분석 결과를 연결합니다. 입력한 체험 기록은 이 브라우저 안에서만 사용해요.</p><button id="retry" hidden>다시 열기</button></main>
+<script>
+(async()=>{
+ const fail=message=>{document.getElementById('title').textContent='앱 체험을 열지 못했어요';document.getElementById('message').textContent=message;document.getElementById('retry').hidden=false;};
+ document.getElementById('retry').onclick=()=>location.reload();
+ try{
+  if(!('serviceWorker'in navigator))throw new Error('이 브라우저는 앱 체험을 지원하지 않아요. 최신 Chrome이나 Edge에서 열어 주세요.');
+  const response=await fetch('/app-preview-data/manifest.json',{cache:'no-cache'});if(!response.ok)throw new Error('공개 체험 데이터를 불러오지 못했어요.');const manifest=await response.json();
+  if(manifest.schemaVersion!==1||!Array.isArray(manifest.sessions))throw new Error('체험 데이터 버전이 맞지 않아요.');
+  await navigator.serviceWorker.register('/app-preview/sw.js',{scope:'/app-preview/',updateViaCache:'none'});
+  await navigator.serviceWorker.ready;
+  const controlled=()=>{const worker=navigator.serviceWorker.controller;if(!worker)return false;const url=new URL(worker.scriptURL,location.origin);return url.origin===location.origin&&url.pathname==='/app-preview/sw.js';};
+  if(!controlled())await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{navigator.serviceWorker.removeEventListener('controllerchange',changed);reject(new Error('체험 연결에 시간이 걸리고 있어요. 다시 열어 주세요.'));},12000);const changed=()=>{if(controlled()){clearTimeout(timer);navigator.serviceWorker.removeEventListener('controllerchange',changed);resolve();}};navigator.serviceWorker.addEventListener('controllerchange',changed);changed();});
+  const query=new URLSearchParams(location.search),screen=query.get('screen'),allowed=['home','upload','result','live','records','stats','progress','guide'];let view=screen==='compare'?'result':screen||query.get('view')||'upload';if(!allowed.includes(view))view='upload';
+  const params=new URLSearchParams({view}),ids=new Set(manifest.sessions.map(row=>row.id));
+  if(view==='result'){const id=ids.has(query.get('id'))?query.get('id'):manifest.uploads?.squat?.id||manifest.sessions[0]?.id;if(!id)throw new Error('공개 분석 예시가 준비되지 않았어요.');params.set('id',id);if(screen==='compare'||query.get('focus')==='compare')params.set('focus','compare');}
+  const date=query.get('date')||'',parsed=new Date(date+'T00:00:00Z');
+  if(view==='records'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===date)params.set('date',date);
+  location.replace('/app-preview/index.html?'+params);
+ }catch(error){fail(error.message||'앱 체험을 열지 못했어요. 잠시 뒤 다시 열어 주세요.');}
+})();
+</script></body></html>

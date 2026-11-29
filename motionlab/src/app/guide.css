@@ -1,0 +1,121 @@
+/* Feature guide page (?view=guide, components/guide). */
+.guide { display: grid; gap: 22px; padding-bottom: 40px; }
+.guide .page-intro { margin-bottom: 0; }
+.guide, .guide * { min-width: 0; }
+.guide p, .guide li { word-break: keep-all; overflow-wrap: anywhere; }
+.guide .page-intro h1 { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.4; }
+.guide .page-intro p { font-size: 14px; line-height: 1.85; max-width: 72ch; }
+.gd-column { border: 1px solid var(--line); border-radius: 16px; padding: 22px; background: var(--paper-2); }
+.gd-column-usage { background: var(--paper); }
+.gd-column > .gd-sub { padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.gd-steps > li:last-child, .gd-usage > li:last-child { padding-bottom: 0; }
+.gd-toc-title { font-size: 13px; font-weight: 650; margin-bottom: 12px; color: var(--ink-2); }
+.gd-tech { max-width: 100%; overflow-wrap: anywhere; }
+.gd-note li + li, .gd-honest li + li { margin-top: 8px; }
+.gd-note.limits li::marker { color: var(--warn); }
+.gd-note.tips li::marker { color: var(--olive); }
+/* Small eyebrow/lead text on this text-heavy page uses --ink-2 for AA contrast in the light theme (global tokens are lighter). */
+.guide .eyebrow, .guide .page-intro p { color: var(--ink-2); }
+
+.gd-honest { background: var(--paper-2); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; }
+.gd-honest h2 { display: flex; gap: 8px; align-items: center; font-size: 15px; letter-spacing: -.3px; }
+.gd-honest ul { margin: 10px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 14px; line-height: 1.85; }
+.gd-honest strong { color: var(--ink); }
+
+.gd-flow-wrap h2 { font-size: 18px; }
+.gd-flow-lead { margin-top: 8px; color: var(--ink-2); font-size: 14px; line-height: 1.85; }
+.gd-flow { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.gd-flow li { position: relative; display: grid; gap: 4px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper-2); }
+.gd-flow li + li::before { content: ""; position: absolute; left: -12px; top: 50%; width: 10px; height: 10px; border-top: 2px solid var(--line-strong); border-right: 2px solid var(--line-strong); transform: translateY(-50%) rotate(45deg); }
+.gd-flow strong { font-size: 13px; }
+.gd-flow span:not(.gd-flow-num) { font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+.gd-flow-num { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--forest); color: var(--forest-ink); }
+
+.gd-toc ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.gd-toc a { display: flex; align-items: center; gap: 9px; height: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+.gd-toc a:hover { border-color: var(--line-strong); background: var(--paper-3); }
+
+.gd-section { scroll-margin-top: 16px; display: grid; gap: 22px; }
+.gd-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+.gd-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--paper-3); color: var(--olive); }
+.gd-head h2 { font-size: 24px; outline-offset: 4px; }
+.gd-head h2:focus:not(:focus-visible) { outline: none; }
+.gd-head-text > p { margin-top: 8px; color: var(--ink-2); font-size: 14px; line-height: 1.75; max-width: 72ch; }
+.gd-needs { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.gd-needs li { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--ink-2); }
+.gd-go { align-self: start; }
+
+.gd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.gd-sub { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; margin-bottom: 12px; color: var(--ink); }
+
+.gd-steps, .gd-usage { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: gd; }
+.gd-steps > li, .gd-usage > li { counter-increment: gd; position: relative; padding: 0 0 24px 40px; }
+.gd-steps > li::before, .gd-usage > li::before { content: counter(gd); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.gd-steps > li::before { background: var(--forest); color: var(--forest-ink); }
+.gd-usage > li::before { background: var(--paper-3); color: var(--olive); border: 1px solid var(--line-strong); }
+.gd-steps > li:not(:last-child)::after { content: ""; position: absolute; left: 11.5px; top: 28px; bottom: 4px; width: 1px; background: var(--line-strong); }
+.gd-steps strong { display: block; font-size: 14px; line-height: 24px; }
+.gd-steps p, .gd-usage p { font-size: 14px; line-height: 1.85; color: var(--ink-2); }
+.gd-usage p { padding-top: 2px; color: var(--ink); }
+.gd-tech { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 6px; background: var(--paper-2); border: 1px solid var(--line); font-size: 12px; color: var(--ink-2); font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+.gd-labels { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.gd-label { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--paper); border: 1px solid var(--line-strong); color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
+.gd-label::before { content: "「"; color: var(--faint); }
+.gd-label::after { content: "」"; color: var(--faint); }
+
+.gd-table-wrap { overflow-x: auto; margin-top: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.gd-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px; line-height: 1.6; }
+.gd-table caption { text-align: left; padding: 18px 20px; font-size: 15px; font-weight: 700; }
+.gd-table th, .gd-table td { text-align: left; vertical-align: top; padding: 14px 20px; border-top: 1px solid var(--line); }
+.gd-table thead th { font-size: 12px; color: var(--ink-2); font-weight: 650; }
+.gd-table tbody th { white-space: nowrap; width: 120px; }
+.gd-table thead { background: var(--paper-2); }
+.gd-table td:nth-child(2) { width: 180px; }
+.gd-table td { color: var(--ink-2); }
+
+.gd-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+.gd-note { border-radius: 12px; padding: 14px 16px; border: 1px solid var(--line); background: var(--paper-2); }
+.gd-note.limits { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--paper)); }
+.gd-note .gd-sub { margin-bottom: 8px; }
+.gd-note ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.85; color: var(--ink-2); }
+
+@media (max-width: 1100px) {
+  .gd-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gd-flow li + li::before { display: none; }
+  .gd-grid { grid-template-columns: 1fr; gap: 20px; }
+}
+@media (max-width: 760px) {
+  .guide { gap: 16px; }
+  .gd-flow { grid-template-columns: 1fr; gap: 8px; }
+  .gd-flow li { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; }
+  .gd-flow li > :not(.gd-flow-num) { grid-column: 2; }
+  .gd-flow-num { grid-row: span 2; }
+  .gd-head { grid-template-columns: auto minmax(0, 1fr); }
+  .gd-go { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
+  .gd-toc a { min-height: 44px; }
+  .gd-head h2 { font-size: 21px; }
+  .gd-column { padding: 18px 14px; }
+  .gd-head { gap: 12px; }
+  .gd-head-text > p { font-size: 14px; }
+  .gd-needs { gap: 6px; }
+  .gd-toc ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gd-toc a { padding: 11px; font-size: 12px; }
+  .gd-honest { padding: 18px; }
+  .gd-note { padding: 18px; }
+  .gd-section { gap: 20px; }
+}
+
+/* 완전 오프라인판 download (online guide only) */
+.gd-download { display: grid; gap: 14px; }
+.gd-download-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.gd-download-head > div { flex: 1 1 320px; min-width: 0; }
+.gd-download-head h2 { margin: 4px 0 6px; }
+.gd-download-head p { margin: 0; color: var(--muted); line-height: 1.7; }
+.gd-download-head .button { gap: 8px; white-space: nowrap; }
+.gd-download-head .button small { font-size: 12px; opacity: .8; font-weight: 500; }
+.gd-download-steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.7; list-style: decimal; }
+.gd-download-notes { margin: 0; padding: 12px 14px; display: grid; gap: 6px; list-style: none; border-radius: 12px; background: var(--paper-2); font-size: 13px; color: var(--muted); line-height: 1.7; }
+.gd-download-notes svg { vertical-align: -2px; margin-right: 6px; }
+.gd-download-notes li { display: block; }
+.gd-download-hash { overflow-wrap: anywhere; }
+.gd-download-hash code { font-size: 11px; }

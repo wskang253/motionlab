@@ -1,0 +1,17 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-multipart>=0.0.18,<1
+httpx>=0.27,<1
+pydantic>=2.9,<3
+numpy>=1.26,<3
+onnxruntime>=1.18,<2
+opencv-python-headless>=4.10,<5
+tqdm>=4.66,<5
+python-dotenv>=1,<2
+psycopg[binary]>=3.2,<4
+# Install separately with --no-deps to avoid rtmlib installing multiple cv2 wheels:
+# python -m pip install --no-deps "rtmlib>=0.0.13,<0.1"
+
+# Team plate tracking / timestamp decoding
+scipy>=1.14,<2
+av>=14,<19

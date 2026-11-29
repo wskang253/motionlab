@@ -1,0 +1,2 @@
+# Export-only tools (not installed in the Azure image). VideoPose3D -> ONNX: scripts/export_videopose3d_onnx.py
+onnx>=1.17,<2

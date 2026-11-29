@@ -1,0 +1,126 @@
+"""Bounded video analysis with real frame timestamps and real model outputs."""
+from __future__ import annotations
+import math
+import os
+from collections import Counter
+from pathlib import Path
+from typing import Callable
+import cv2
+import numpy as np
+from .counter import ExerciseCounter, RULES_VERSION
+from .kalman import KalmanPoints, counter_update
+from .inference import FOOT_SKELETON, ModelUnavailable, PersonTracker, env_int, get_engine
+from .pose3d import lift_frames, H36M_CONNECTIONS
+from .media import validate_video
+
+MAX_DURATION_SECONDS = 180.0
+MAX_PIXELS = 1920 * 1080
+# 15 (was 10) since 2026-11-08, 흔들림 보정 ⑤: on 87 labelled videos (with the steadied person box) rep MAE 0.724 -> 0.701, exact
+# 50.6% -> 51.7%, pose time +38% (work/smoothing_eval/fps15_90_compare.txt). A 24/25 fps source still samples every 2nd frame.
+ANALYSIS_FPS = min(15., max(3., float(os.environ.get("MOTIONLAB_ANALYSIS_FPS", "15"))))
+# Person detector on every n-th analysed frame; in between the tracker reuses the previous frame's joint box.
+DETECT_EVERY = env_int("MOTIONLAB_DETECT_EVERY", 1, 1, 10)
+
+
+class AnalysisCancelled(RuntimeError):
+    pass
+
+
+def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str], None] = lambda *_: None,
+                  is_cancelled: Callable[[], bool] = lambda: False, *, engine=None, track: bool = True,
+                  detect_every: int | None = None, with_3d: bool = True, target: dict | None = None) -> dict:
+    """`target` is the person the user picked ({candidate, time, box: normalised xyxy}); the tracker is locked onto them.
+    `engine`, `track`, `detect_every` and `with_3d` exist for model comparisons (scripts/compare_pose_models.py)."""
+    engine = engine or get_engine()
+    if not engine.ensure_loaded():
+        raise ModelUnavailable(engine.status())
+    metadata = validate_video(path)
+    capture = cv2.VideoCapture(str(path))
+    try:
+        if not capture.isOpened():
+            raise ValueError("영상을 열 수 없습니다. MP4(H.264) 또는 WebM으로 다시 시도해 주세요.")
+        fps = float(capture.get(cv2.CAP_PROP_FPS))
+        length = int(metadata["frames"])
+        width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        if not math.isfinite(fps) or fps <= 0 or fps > 240 or length <= 0:
+            raise ValueError("영상 프레임레이트 또는 길이를 확인할 수 없습니다.")
+        if width <= 0 or height <= 0 or width * height > MAX_PIXELS:
+            raise ValueError("영상은 최대 1920×1080 픽셀까지 지원합니다.")
+        duration = metadata["duration"]
+        if duration > MAX_DURATION_SECONDS + .05:
+            raise ValueError("최대 180초 길이의 영상을 업로드해 주세요.")
+        counter = ExerciseCounter(exercise, aspect_ratio=width / height)
+        kalman = KalmanPoints()  # 관절 안정화: the counter reads filtered joints, frames keep the RTMPose points
+        tracker = PersonTracker(detect_every or DETECT_EVERY) if track else None
+        if tracker is not None and target:
+            tracker.seed(np.asarray(target["box"], dtype=np.float64) * np.array([width, height, width, height]))
+        feet = bool(getattr(engine, "has_feet", False))
+        timing: dict[str, list[float]] = {"detector": [], "pose": []}
+        frames = []
+        stride = max(1, round(fps / ANALYSIS_FPS))
+        frame_index = 0
+        previous_time = -1.
+        on_progress(1, "영상을 읽고 실제 관절 좌표를 추출하고 있습니다.")
+        while capture.grab():
+            if is_cancelled():
+                raise AnalysisCancelled("사용자가 분석을 취소했습니다.")
+            if frame_index > fps * (MAX_DURATION_SECONDS + 1):
+                raise ValueError("영상의 실제 길이가 180초 제한을 초과합니다.")
+            if frame_index % stride:
+                frame_index += 1
+                continue
+            ok, image = capture.retrieve()
+            if not ok:
+                raise ValueError("영상 프레임을 디코딩할 수 없습니다.")
+            if image.shape[0] * image.shape[1] > MAX_PIXELS:
+                raise ValueError("영상 해상도 제한을 초과했습니다.")
+            timestamp = float(capture.get(cv2.CAP_PROP_POS_MSEC)) / 1000.
+            expected = frame_index / fps
+            if not math.isfinite(timestamp) or timestamp < 0 or timestamp <= previous_time:
+                timestamp = expected
+            if timestamp <= previous_time:
+                timestamp = previous_time + stride / fps
+            if timestamp > MAX_DURATION_SECONDS + .05:
+                raise ValueError("영상의 실제 길이가 180초 제한을 초과합니다.")
+            previous_time = timestamp
+            pose = engine.estimate(image, tracker)
+            frame = counter_update(counter, kalman, pose.keypoints, timestamp)
+            if pose.keypoints is None and pose.reason == "multiple_people":
+                frame["tracking_reason"] = "multiple_people"
+            if feet:  # Halpe26 heel/toe points; [] on frames without a pose
+                frame["foot_keypoints"] = pose.feet.round(6).tolist() if pose.feet is not None and frame["keypoints"] else []
+            for key, value in pose.timings.items():
+                timing.setdefault(key, []).append(value)
+            frames.append(frame)
+            on_progress(min(88, 2 + 86 * (frame_index + 1) / length), "RTMPose 관절 추적 및 반복 단계 분석 중")
+            frame_index += 1
+        if not frames:
+            raise ValueError("분석 가능한 영상 프레임이 없습니다.")
+        if is_cancelled():
+            raise AnalysisCancelled("사용자가 분석을 취소했습니다.")
+        if with_3d:
+            on_progress(90, "VideoPose3D 모델과 연속된 관절 구간을 확인하고 있습니다.")
+            pose3d_status, pose3d_message = lift_frames(frames, width / height, is_cancelled)
+        else:
+            pose3d_status, pose3d_message = "unavailable", "비교 실행이라 3D 추론을 건너뛰었습니다."
+        if is_cancelled():
+            raise AnalysisCancelled("사용자가 분석을 취소했습니다.")
+        result = {"schema_version": 1, "engine": "rtmpose", "model_version": engine.model_version,
+            "rules_version": RULES_VERSION, "exercise": exercise, "rep_count": counter.rep_count,
+            "duration_seconds": round(min(duration, MAX_DURATION_SECONDS), 4),
+            "valid_frame_ratio": round(counter.valid_frames / max(counter.total_frames, 1), 4),
+            "fps": round(fps / stride, 4), "source_fps": fps, "width": width, "height": height,
+            "frames": frames, "repetitions": counter.repetitions, "feedback": counter.feedback(),
+            "pose_skeleton": getattr(engine, "skeleton", "COCO17"), "foot_skeleton": FOOT_SKELETON if feet else None,
+            "target": target if tracker is not None and target else None,
+            "tracking_diagnostics": {"frame_count": len(frames),
+                "reason_counts": dict(Counter(frame["tracking_reason"] for frame in frames)),
+                "person": tracker.summary() if tracker else {"mode": "per-frame"},
+                "timing_ms": {key: {"mean": round(sum(v) / len(v), 2), "runs": len(v)} for key, v in timing.items() if v}},
+            "pose3d_status": pose3d_status, "pose3d_message": pose3d_message,
+            "pose3d_skeleton": "Human3.6M17", "pose3d_connections": H36M_CONNECTIONS}
+        on_progress(100, "분석이 완료되었습니다.")
+        return result
+    finally:
+        capture.release()

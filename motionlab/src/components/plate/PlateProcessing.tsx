@@ -1,0 +1,12 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {Check,Loader2} from 'lucide-react';
+import {api} from '../../lib/client';
+import type {Session,Reference} from '../../lib/types';
+const stages=['영상 준비','원판 검출·추적','이동폭·템포 계산','2D 관절 추적','3D 골격 추정','결과 저장'];
+export function PlateProcessing({session,videoUrl,referenceId,busy,onCancel}:{session:Session;videoUrl:string;referenceId?:string|null;busy:boolean;onCancel:()=>void}){
+ const [reference,setReference]=useState<{record:Reference;video_url:string}|null>(null);
+ useEffect(()=>{if(!referenceId)return;let alive=true;let timer:ReturnType<typeof setTimeout>;async function load(){try{const data=await api<{record:Reference;video_url:string}>(`/sessions/${session.id}/reference-detail`);if(alive)setReference(data);}catch{}if(alive)timer=setTimeout(load,2500);}void load();return()=>{alive=false;clearTimeout(timer);};},[referenceId,session.id]);
+ const p=session.progress||0,step=session.status==='queued'?0:p<48?1:p<50?2:p<93?3:p<99?4:5;
+ return <section className="plate-processing"><div className="panel"><span className="eyebrow">원판 분석</span><h2>{session.status==='queued'?'분석 순서를 기다리고 있어요':'원판과 자세를 따라가고 있어요'}</h2><p>영상에서 바의 움직임을 읽고 반복별 기록을 만듭니다.</p><div className="plate-scan-grid"><div className="plate-scan"><video src={videoUrl} muted playsInline loop autoPlay preload="metadata"/><span>내 영상 · 미리보기</span><i aria-hidden="true"/></div>{reference&&<div className="plate-scan reference"><video src={reference.video_url} muted playsInline loop autoPlay preload="metadata"/><span>기준 영상 · 미리보기</span><i aria-hidden="true"/></div>}</div><small>미리보기 재생 위치는 분석 진행 위치와 다릅니다. {session.analyzer==='local'?'내 PC에서 분석 중이라 이 탭을 닫으면 멈춰요(사이트 안 이동은 괜찮아요).':'화면을 나가도 접수된 분석은 계속됩니다.'}</small></div><div className="panel plate-progress-card"><header><h3>진행 단계</h3><strong>{Math.round(p)}%</strong></header><progress max="100" value={p} aria-label="내 영상 분석 진행률"/><ol>{stages.map((label,i)=><li key={label} className={i<step?'done':i===step?'current':''} aria-current={i===step?'step':undefined}><span>{i<step?<Check size={15}/>:i===step?<Loader2 className="spin" size={15}/>:i+1}</span>{label}</li>)}</ol><p role="status">{session.stage}</p>{reference&&<p className="plate-ref-status">기준 영상 · {reference.record.stage} {Math.round(reference.record.progress||0)}%</p>}<button className="cmp-btn" disabled={busy} onClick={onCancel}>내 영상 분석 취소</button></div></section>;
+}

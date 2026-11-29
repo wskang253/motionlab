@@ -1,0 +1,16 @@
+# 내 PC 분석 도우미 (scripts/run_helper.py) — no PyTorch: VideoPose3D runs from the exported ONNX file.
+# 완전 오프라인판 (scripts/run_offline.py, build_offline.py)도 같은 환경을 씁니다.
+# onnxruntime-directml replaces onnxruntime (do not install both): DirectML uses any DirectX 12 GPU on Windows, CPU fallback.
+# For NVIDIA CUDA instead: onnxruntime-gpu. Then: pip install --no-deps "rtmlib>=0.0.13,<0.1"
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+# 오프라인판 웹캠 실시간 분석(/ws/live)에 필요. 도우미만 쓸 때는 없어도 됨
+websockets>=12
+python-multipart>=0.0.18,<1
+pydantic>=2.9,<3
+numpy>=1.26,<3
+onnxruntime-directml>=1.18,<2
+opencv-python-headless>=4.10,<5
+tqdm>=4.66,<5
+scipy>=1.14,<2
+av>=14,<19

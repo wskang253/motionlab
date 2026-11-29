@@ -1,0 +1,11 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+/** Releasing, leaving the button, switching tabs or losing focus cancels the hold. */
+export function HoldButton({disabled,onComplete}:{disabled:boolean;onComplete:()=>void}){
+ const [progress,setProgress]=useState(0),start=useRef<number|null>(null),raf=useRef(0),done=useRef(onComplete);done.current=onComplete;
+ function cancel(){start.current=null;cancelAnimationFrame(raf.current);setProgress(0);}
+ function begin(){if(disabled||start.current!==null)return;start.current=performance.now();const tick=()=>{if(start.current===null)return;const p=Math.min(1,(performance.now()-start.current)/1500);setProgress(p);if(p>=1){start.current=null;done.current();}else raf.current=requestAnimationFrame(tick);};raf.current=requestAnimationFrame(tick);}
+ useEffect(()=>{const hide=()=>{if(document.hidden)cancel();};window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',hide);return()=>{cancelAnimationFrame(raf.current);start.current=null;window.removeEventListener('blur',cancel);document.removeEventListener('visibilitychange',hide);};},[]);
+ useEffect(()=>{if(disabled)cancel();},[disabled]);
+ return <button type="button" className="button hold-finish" disabled={disabled} aria-label="운동 끝 · 1.5초간 길게 누르기" onContextMenu={e=>e.preventDefault()} onPointerDown={e=>{if(e.button!==0)return;e.currentTarget.setPointerCapture(e.pointerId);begin();}} onPointerUp={cancel} onPointerCancel={cancel} onPointerMove={e=>{if(start.current===null)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)cancel();}} onBlur={cancel} onKeyDown={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)begin();}}} onKeyUp={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();cancel();}}} onClick={e=>e.preventDefault()}><span className="hold-fill" style={{transform:`scaleX(${progress})`}} aria-hidden="true"/><span className="hold-copy">{progress>0?`${(Math.max(0,1.5-progress*1.5)).toFixed(1)}초 · 계속 누르세요`:'운동 끝 · 1.5초간 누르기'}</span><span className="sr-only" role="progressbar" aria-label="운동 종료 확인" aria-valuemin={0} aria-valuemax={1.5} aria-valuenow={Number((progress*1.5).toFixed(1))}/></button>;
+}

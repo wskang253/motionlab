@@ -1,0 +1,83 @@
+/* UI/UX 레퍼런스 v2 검토 반영 (2026-11-06). 마지막에 불러와 앞선 규칙을 보정한다.
+ * 한국어 단어 단위 줄바꿈, 한국어 소제목, 글자 크기 하한(11px, 라벨·칩 12px), 보이는 도움말, 비활성 이유. */
+body{word-break:keep-all;overflow-wrap:anywhere}
+.notice small,.unavailable-3d p{word-break:keep-all;overflow-wrap:anywhere}
+/* Eyebrows are Korean now: no wide tracking or uppercase. */
+.eyebrow,.cmp-eyebrow,.section-heading .eyebrow,.result-page .eyebrow,.result-page .section-heading .eyebrow,.cmp-heading .cmp-eyebrow{font-size:12px;letter-spacing:.02em;text-transform:none}
+.hero-kicker,.hero-art-top,.hero-art-bottom,.clip-role,.cmp-role,.live-pill,.tag{letter-spacing:.02em;text-transform:none}
+.status-filter-chip,.plate-badges>span,.status-pill{font-size:12px}
+/* Help trigger shows "도움말" next to the icon; tight inline spots keep only the icon (label stays for screen readers). */
+.help-link.drawer-trigger{gap:6px;padding:0 10px;min-width:0;width:auto;border:0;background:none;color:var(--muted);font-size:12px;font-weight:600;border-radius:999px}
+.help-link.drawer-trigger:hover{color:var(--ink);background:var(--paper-2)}
+.cmp-heading .help-link .drawer-trigger-label,.jm-label .help-link .drawer-trigger-label,.wrist-legend .help-link .drawer-trigger-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cmp-heading .help-link,.jm-label .help-link,.wrist-legend .help-link{padding:0}
+/* Why a primary button is disabled. */
+.submit-reason{margin:0;font-size:12px;color:var(--muted);align-self:center}
+.pair-submit{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.upload-arrangement{align-items:center}
+.upload-arrangement-label{font-size:12px;color:var(--muted);margin-right:8px;white-space:nowrap}
+.analysis-provenance summary{cursor:pointer;width:max-content}
+.analysis-provenance p{margin:6px 0 0}
+/* Calendar tab heading is a section inside the 운동 기록 page (one h1 per page). */
+.rec-intro h2{font-size:24px;line-height:1.3;margin:0}
+.result-actions .danger-text{color:var(--danger,#b42318)}
+/* Stats header: two fitted, labelled filter groups on one edge (was a stretched 2-row grid with an empty strip). */
+.stats-intro{align-items:flex-end}
+.stats-filters{display:flex;flex-wrap:wrap;gap:10px 18px;justify-content:flex-end;align-items:center}
+.stats-filter{display:flex;align-items:center;gap:8px}
+.stats-filter>span{font-size:12px;font-weight:650;color:var(--muted);white-space:nowrap}
+.stats-filters .stats-seg{display:inline-flex;width:auto}
+@media(max-width:760px){
+ .stats-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%}
+ .stats-filter{display:grid;grid-template-columns:40px minmax(0,1fr);gap:8px}
+ .stats-filters .stats-seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:2px;padding:3px}
+ .stats-filters .stats-seg button{justify-content:center;padding:8px 2px;font-size:12px;min-width:0;min-height:40px;white-space:normal}
+}
+/* Plate 3D panel in the teammate's template3 style: dark box, controls inside the panel. Always dark, like the video. */
+.plate-3d-grid{height:auto}
+.plate-mannequin-box{position:relative;height:380px;border-radius:12px;overflow:hidden;background:#12161d;border:1px solid #232a35;color:#e8edf3}
+.plate-mannequin-box .pose-3d{position:absolute;inset:0;width:100%;height:100%;background:radial-gradient(ellipse at 50% 88%,#1b222c 0%,#12161d 68%);cursor:grab;touch-action:none}
+.plate-mannequin-box .pose-3d:active{cursor:grabbing}
+.pm-title{position:absolute;left:14px;top:12px;display:flex;flex-direction:column;gap:2px;pointer-events:none;z-index:1}
+.pm-title strong{font-size:16px;font-weight:700;color:#e8edf3}
+.pm-title small{font-size:12px;color:#9aa5b4}
+.pm-views{position:absolute;right:10px;top:10px;display:flex;gap:6px;z-index:1}
+.pm-views button,.pm-mode button{height:30px;padding:0 11px;border-radius:999px;font-size:12px;color:#b8c0cc;cursor:pointer}
+.pm-views button{border:1px solid #2a3340;background:rgba(14,17,22,.75)}
+.pm-views button.on{color:#c6f432;border-color:#2a3340;background:#232a35}
+.pm-legend{position:absolute;left:12px;bottom:12px;display:flex;gap:14px;font-size:12px;color:#b8c0cc;pointer-events:none;z-index:1}
+.pm-legend i{display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px solid #e8edf3}
+.pm-legend i.dash{border-top:2px dashed #4f8cff}
+.pm-mode{position:absolute;right:10px;bottom:10px;display:flex;gap:4px;padding:3px;border-radius:999px;border:1px solid #2a3340;background:rgba(14,17,22,.75);z-index:1}
+.pm-mode button{height:28px;border:0;background:transparent}
+.pm-mode button.on{background:#232a35;color:#c6f432}
+.pm-views button:hover,.pm-mode button:hover{color:#e8edf3}
+.pm-views button:focus-visible,.pm-mode button:focus-visible{outline:2px solid #c6f432;outline-offset:2px}
+.pm-error{position:absolute;inset:auto 12px 50% 12px;margin:0;text-align:center;font-size:13px;color:#e8edf3}
+@media(max-width:600px){
+ .plate-mannequin-box{height:340px}
+ .pm-views{top:54px;left:10px;right:auto}
+ .pm-views button{height:28px;padding:0 9px}
+ .pm-legend{bottom:52px}
+}
+/* New-deploy notice (UpdateNotice): fixed, above content, out of the way of the mobile tab bar. */
+.update-notice{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);padding:10px 10px 10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--paper);box-shadow:0 8px 28px rgb(0 0 0 / .18)}
+.update-notice p{margin:0;font-size:13px;color:var(--ink)}
+@media(max-width:600px){.update-notice{bottom:12px;flex-wrap:wrap}.update-notice p{flex:1 1 100%}}
+/* 2026-11-08 accessibility audit (axe color-contrast): small labels built from --faint / colour mixes measured 2.4–3.1:1.
+   They use --muted now (light theme #646e67: 4.66:1 on the lightest panel). */
+.eyebrow,.breadcrumb,.page-footer{color:var(--muted)}
+/* Secondary text that mixed --faint/--tint into 2.4–4.4:1 (axe after the first fix). Neutral text uses --muted, which each
+   theme defines; the green state text (#4f6a2a, 5.1:1 on the palest green chip) applies to the light theme only. */
+:is(.session-info>span,.tab-switch button:not(.active),#upload-submit-reason,.filter-tabs button:not(.active),.live-main .live-pill:not(.active),.status-pill:not(.completed):not(.needs_selection),.result-metrics>div>span,.result-metrics strong small,.exercise-select button:not(.selected),.privacy-note,.analysis-provenance>summary,.feedback-item>span,.feedback-item>p,.micro-copy){color:var(--muted)}
+.notice:not(.error){color:var(--ink-2)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) :is(.counter-phase,.counter-footer,.status-pill.completed,.plate-report td.hi,.exercise-option.selected,.exercise-select button.selected){color:#4f6a2a}}
+:root[data-theme="light"] :is(.counter-phase,.counter-footer,.status-pill.completed,.plate-report td.hi,.exercise-option.selected,.exercise-select button.selected){color:#4f6a2a}
+/* "내 PC에서 분석" area: offline edition download right in the upload form (2026-11-08) */
+.analysis-place-download{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:18px;padding:12px 14px;border-radius:12px;background:var(--paper-2)}
+.analysis-place-download>div{flex:1 1 260px;min-width:0}
+.analysis-place-download strong{font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.analysis-place-download p{margin:2px 0 0;font-size:12px;line-height:1.6;color:var(--muted)}
+.analysis-place-download .button{gap:6px;white-space:nowrap}
+.analysis-place-download .button small{font-size:11px;opacity:.8;font-weight:500}
+.analysis-place-download-help{font-size:12px;color:var(--ink-2)}

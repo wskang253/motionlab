@@ -1,0 +1,155 @@
+"""Build the MotionLab 완전 오프라인판.
+
+    backend\\.venv-helper\\Scripts\\python.exe -X utf8 scripts/build_offline.py            # screens only → work/offline-web
+    backend\\.venv-helper\\Scripts\\python.exe -X utf8 scripts/build_offline.py --exe      # + MotionLabOffline.exe folder
+
+* Screens: `next build` with MOTIONLAB_OFFLINE_BUILD=1 (static export, NEXT_PUBLIC_OFFLINE=1; see next.config.ts),
+  written to .next-offline and copied to work/offline-web with offline-build.txt (the build id app/offline serves).
+  tsconfig.json / next-env.d.ts are restored afterwards (Next adds its distDir types to them).
+* EXE: PyInstaller from backend/.venv-helper (no PyTorch) → work/offline-dist/MotionLabOffline/
+  {MotionLabOffline.exe, web/, models/}. Models: pose + plate + VideoPose3D ONNX (CC BY-NC 4.0: not for commercial
+  distribution). Unsigned: SmartScreen/antivirus may warn on other PCs.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[1]
+ROOT = BACKEND.parent                                  # motionlab
+WORK = ROOT / "work"
+WEB_OUT = WORK / "offline-web"
+DIST = WORK / "offline-dist"
+CUDA = False
+MODEL_FILES = ["manifest.json", "yolox-tiny.onnx", "rtmpose-m-halpe26.onnx", "plate/plate_tiny.onnx",
+               "videopose3d/videopose3d_h36m_243.onnx", "videopose3d/LICENSE", "licenses"]
+
+
+def node() -> str:
+    found = shutil.which("node")
+    if found:
+        return found
+    local = sorted((ROOT.parent / ".runtime").glob("node-*-win-x64/node.exe"), reverse=True)
+    if not local:
+        sys.exit("node is missing (.runtime/node-*-win-x64).")
+    return str(local[0])
+
+
+def remove_output(path):
+    path = Path(path).resolve()
+    if not (path.is_relative_to(WORK.resolve()) or path == (ROOT / '.next-offline').resolve()):
+        raise RuntimeError(f'Refusing to remove a non-build directory: {path}')
+    if path.exists():
+        shutil.rmtree(path)
+
+
+def build_web() -> str:
+    version = __import__("json").loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    stamp = time.strftime("%Y%m%d%H%M")
+    build_id = f"{version}+{stamp}-offline" + ("-cuda" if CUDA else "")
+    keep = {name: (ROOT / name).read_bytes() for name in ("tsconfig.json", "next-env.d.ts") if (ROOT / name).exists()}
+    env = {**os.environ, "MOTIONLAB_OFFLINE_BUILD": "1", "MOTIONLAB_BUILD_STAMP": stamp, "NEXT_TELEMETRY_DISABLED": "1"}
+    for name in [k for k in env if k.startswith("VERCEL")]:
+        env.pop(name)
+    try:
+        subprocess.run([node(), "node_modules/next/dist/bin/next", "build"], cwd=ROOT, env=env, check=True)
+    finally:
+        for name, data in keep.items():
+            (ROOT / name).write_bytes(data)
+    source = ROOT / ".next-offline"
+    if not (source / "index.html").is_file():
+        sys.exit("static export failed: .next-offline/index.html missing")
+    if WEB_OUT.exists():
+        remove_output(WEB_OUT)
+    shutil.copytree(source, WEB_OUT, ignore=shutil.ignore_patterns("cache", "types", "trace*", "*.tsbuildinfo"))
+    remove_output(source)  # keep only one copy; tsc would also pick up its types
+    (WEB_OUT / "offline-build.txt").write_text(build_id, encoding="utf-8")
+    print(f"web: {WEB_OUT} ({build_id})")
+    return build_id
+
+
+def build_exe():
+    if "torch" in sys.modules or (Path(sys.prefix) / "Lib/site-packages/torch").exists():
+        sys.exit("Build from backend/.venv-helper (no PyTorch), not the server environment.")
+    build_work = WORK / ('offline-cuda-build' if CUDA else 'offline-build')
+    command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--console",
+               "--name", "MotionLabOffline", "--distpath", str(DIST), "--workpath", str(build_work),
+               "--specpath", str(build_work), "--paths", str(BACKEND), "--paths", str(BACKEND / "scripts"),
+               "--collect-submodules", "app", "--collect-data", "app", "--collect-submodules", "uvicorn",
+               "--collect-submodules", "rtmlib", "--collect-submodules", "websockets", "--collect-all", "onnxruntime", "--collect-all", "av",
+               "--hidden-import", "multipart", "--hidden-import", "python_multipart",
+               "--exclude-module", "torch", "--exclude-module", "matplotlib", "--exclude-module", "tkinter",
+               str(BACKEND / "scripts" / "run_offline.py")]
+    if CUDA:
+        from cuda_bundle import inventory
+        dlls, licenses, versions = inventory()
+        for path in dlls.values():
+            command.extend(['--add-binary', f'{path};cuda'])
+    subprocess.run(command, check=True, cwd=BACKEND)
+    target = DIST / "MotionLabOffline"
+    remove_output(target / "_internal" / "data")  # never ship data a test run left behind
+    shutil.copytree(WEB_OUT, target / "web", dirs_exist_ok=True)
+    for name in MODEL_FILES:
+        src, dst = BACKEND / "models" / name, target / "models" / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree(src, dst, dirs_exist_ok=True) if src.is_dir() else shutil.copy2(src, dst))
+    (target / "사용법.txt").write_text(
+        "MotionLab 완전 오프라인판\r\n\r\n"
+        "1. MotionLabOffline.exe를 실행하면 잠시 뒤 브라우저에 http://127.0.0.1:47300 이 열립니다.\r\n"
+        "2. 인터넷·서버 없이 영상 분석, 웹캠, 기록, 통계, 비교를 이 PC에서 씁니다.\r\n"
+        "   회원가입·로그인은 없습니다. 이 PC를 쓰는 사람은 모두 같은 기록을 봅니다.\r\n"
+        "3. 끝내려면 검은 창을 닫습니다. 창을 닫으면 화면도 멈춥니다.\r\n"
+        "4. 기록은 %LOCALAPPDATA%\\MotionLabOffline\\data 에 저장됩니다. 이 폴더를 복사하면 백업됩니다.\r\n"
+        "   온라인 사이트(motionlab-pearl.vercel.app)의 계정·기록과는 따로입니다. 영상은 500개까지 보관합니다.\r\n"
+        "5. AI 설명은 인터넷과 OpenAI API 키(환경 변수 OPENAI_API_KEY)가 있을 때만 만들어집니다.\r\n"
+        "6. 서명되지 않은 프로그램이라 Windows가 경고하면 '추가 정보 → 실행'을 누릅니다.\r\n"
+        "7. VideoPose3D 모델은 CC BY-NC 4.0(비상업)입니다. 상업적으로 배포하지 마세요.\r\n", encoding="utf-8-sig", newline="")
+    if CUDA:
+        from cuda_bundle import finalize
+        manifest = finalize(target, dlls, licenses, versions)
+        (target / 'CUDA_사용안내.txt').write_text(
+            'MotionLab NVIDIA CUDA 포함판 (Windows 64비트)\n\n'
+            'RTX 3060 노트북용입니다. 최신 NVIDIA 그래픽 드라이버를 설치한 뒤 실행하세요.\n'
+            'CUDA 12.9·cuDNN 9·ONNX Runtime·Python 실행 환경이 포함되어 있습니다.\n'
+            'Python, pip, CUDA Toolkit, cuDNN을 따로 설치하지 않아도 됩니다.\n'
+            '폴더 전체를 풀고 MotionLabOffline.exe를 실행하세요. _internal 폴더를 분리하지 마세요.\n'
+            'GPU_확인.cmd를 실행하면 실제 GPU와 모델별 CUDA 실행 여부를 검사합니다.\n'
+            '검사 입력은 장치 확인용이며 운동 기록에 저장되지 않습니다.\n'
+            'GPU가 없거나 초기화에 실패하면 CPU로 실행합니다. 현재 PC에서는 CPU 대체만 검증 가능합니다.\n'
+            '원판 자동 선택은 검출 추론 시간 기준이며 전체 영상 처리 시간은 GPU별로 확인해야 합니다.\n'
+            '라이브러리 목록·해시는 gpu-runtime.json, 이용 조건은 licenses/cuda에 있습니다.\n',
+            encoding='utf-8-sig')
+        (target / 'GPU_확인.cmd').write_text(
+            '@echo off\r\nchcp 65001 >nul\r\n'
+            'if not exist "%LOCALAPPDATA%\\MotionLabOffline" mkdir "%LOCALAPPDATA%\\MotionLabOffline"\r\n'
+            '"%~dp0MotionLabOffline.exe" --diagnose-gpu --diagnostics-report "%LOCALAPPDATA%\\MotionLabOffline\\gpu-diagnostics.json"\r\n'
+            'echo.\r\necho Report: %LOCALAPPDATA%\\MotionLabOffline\\gpu-diagnostics.json\r\npause\r\n', encoding='utf-8')
+        print(f"CUDA runtime: {len(manifest['files'])} DLLs, inventory verified")
+    size = sum(p.stat().st_size for p in target.rglob("*") if p.is_file()) / 1e6
+    print(f"built {target} ({size:.0f} MB)")
+
+
+def main():
+    global CUDA, WEB_OUT, DIST
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--exe", action="store_true", help="also build MotionLabOffline.exe")
+    parser.add_argument("--skip-web", action="store_true", help="reuse work/offline-web")
+    parser.add_argument("--cuda", action="store_true", help="separate CUDA bundle; run from .venv-cuda")
+    args = parser.parse_args()
+    CUDA = args.cuda
+    if CUDA:
+        WEB_OUT = WORK / 'offline-cuda-web'
+        DIST = WORK / 'offline-cuda-dist'
+    if not args.skip_web:
+        build_web()
+    elif not (WEB_OUT / "index.html").is_file():
+        sys.exit("work/offline-web is missing; run without --skip-web")
+    if args.exe:
+        build_exe()
+
+
+if __name__ == "__main__":
+    main()
