@@ -77,3 +77,18 @@ def test_cross_site_rule_matches_the_web_proxy():
 def test_missing_export_is_reported(tmp_path):
     with pytest.raises(FileNotFoundError):
         create_offline_app(tmp_path / 'missing', PORT, tmp_path / 'data', start_worker=False)
+
+
+def test_quick_edit_is_only_touched_on_a_real_console(monkeypatch):
+    """2026-11-30: a click in the console window (QuickEdit "선택") froze the app at 0%. run_offline turns QuickEdit off;
+    without a console (tests, pipes) or off Windows it does nothing and says so."""
+    import importlib, sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+    try:
+        run_offline = importlib.import_module('run_offline')
+    finally:
+        sys.path.pop(0)
+    assert isinstance(run_offline.disable_quick_edit(), bool)  # True in a real console window, False when piped
+    monkeypatch.setattr(run_offline.os, 'name', 'posix')
+    assert run_offline.disable_quick_edit() is False

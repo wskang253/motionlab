@@ -123,9 +123,10 @@ def test_mov_and_large_files_are_converted_and_need_ffmpeg(monkeypatch, tmp_path
     clip = tmp_path / 'a.mp4'
     clip.write_bytes(b'0')
     monkeypatch.setattr(media, '_tool', lambda name: None)
+    monkeypatch.setattr(media, '_pyav', lambda: None)  # neither ffmpeg nor PyAV
     assert media.needs_conversion(clip, '.mov', 10)
     assert media.needs_conversion(clip, '.mp4', media.MAX_UPLOAD_BYTES + 1)
-    assert not media.needs_conversion(clip, '.mp4', 10)  # no ffprobe: validate_video decides as before
+    assert not media.needs_conversion(clip, '.mp4', 10)  # no probe tool: validate_video decides as before
     with pytest.raises(ValueError, match='MP4'):
         media.convert_video(clip)
     monkeypatch.setattr(media, 'probe', lambda p: {'codec': 'hevc', 'width': 1920, 'height': 1080})
@@ -139,11 +140,69 @@ def test_mov_and_large_files_are_converted_and_need_ffmpeg(monkeypatch, tmp_path
 def test_mov_upload_without_ffmpeg_gets_a_clear_message(api, monkeypatch):
     app, client, video = api
     monkeypatch.setattr(media, '_tool', lambda name: None)
+    monkeypatch.setattr(media, '_pyav', lambda: None)
     r = client.post('/api/sessions/upload', files={'file': ('IMG_0001.MOV', video, 'video/quicktime')},
                     data={'exercise': 'squat', 'plate_options': json.dumps({'plate_mm': 450})})
     assert r.status_code == 400 and 'MP4' in r.json()['detail']
     assert client.post('/api/sessions/upload', files={'file': ('a.avi', video, 'video/x-msvideo')},
                        data={'exercise': 'squat'}).status_code == 415
+
+
+
+def _clip(path, codec='mpeg4', frames=12, rotation=0):
+    """A tiny synthetic clip: a white square moving right on black, 24 fps, 128x96 coded pixels."""
+    import av
+    import numpy as np
+    with av.open(str(path), 'w') as out:
+        stream = out.add_stream(codec, rate=24)
+        stream.width, stream.height, stream.pix_fmt = 128, 96, 'yuv420p'
+        if rotation:
+            stream.set_display_rotation(rotation)
+        for i in range(frames):
+            image = np.zeros((96, 128, 3), np.uint8)
+            image[20:60, 8 + 6 * i:48 + 6 * i] = 255
+            out.mux(stream.encode(av.VideoFrame.from_ndarray(image, format='rgb24')))
+        out.mux(stream.encode(None))
+    return path
+
+
+def test_offline_without_ffmpeg_converts_mp4v_with_pyav(monkeypatch, tmp_path):
+    """2026-11-30: an MPEG-4 Part 2 (mp4v) .mp4 played black in the offline edition (no ffmpeg/ffprobe, stored as-is).
+    PyAV now probes it as not browser-playable and converts it to H.264 with the same frames and duration."""
+    pytest.importorskip('av')
+    if media._pyav() is None:
+        pytest.skip('PyAV without libx264')
+    import av
+    monkeypatch.setattr(media, '_tool', lambda name: None)
+    clip = _clip(tmp_path / 'bench.mp4')
+    assert media.probe(clip)['codec'] == 'mpeg4'
+    assert media.needs_conversion(clip, '.mp4', clip.stat().st_size)
+    media.require_converter()
+    out = media.convert_video(clip)
+    with av.open(str(out)) as c:
+        s = c.streams.video[0]
+        assert (s.codec_context.name, s.width, s.height) == ('h264', 128, 96)
+        assert sum(1 for _ in c.decode(s)) == 12
+    assert not media.needs_conversion(out, '.mp4', out.stat().st_size)
+    assert media.validate_video(out)['frames'] == 12
+    with pytest.raises(ValueError, match='취소'):
+        media.convert_video(clip, cancelled=lambda: True)
+
+
+def test_pyav_conversion_applies_display_rotation(monkeypatch, tmp_path):
+    """Like ffmpeg's autorotate: a phone clip stored landscape with a 90° display rotation becomes portrait pixels."""
+    pytest.importorskip('av')
+    if media._pyav() is None:
+        pytest.skip('PyAV without libx264')
+    import av
+    monkeypatch.setattr(media, '_tool', lambda name: None)
+    clip = _clip(tmp_path / 'phone.mp4', codec='libx264', rotation=-90)
+    out = media.convert_video(clip)
+    with av.open(str(out)) as c:
+        frame = next(c.decode(video=0))
+        assert (frame.width, frame.height, frame.rotation) == (96, 128, 0)
+    assert media._fit(3840, 2160, 1920, 1080) == (1920, 1080) and media._fit(1080, 1920, 1920, 1080) == (1080, 1920)
+    assert media._fit(640, 360, 1920, 1080) == (640, 360)
 
 
 # --- 내 PC 분석 도우미 removed (2026-11-08): server or offline edition only ---------------------------------------------

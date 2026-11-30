@@ -1,6 +1,6 @@
 # 데이터 모델과 API
 
-- 문서 ID: SYS-07 · 버전: 2.4 · 최종 수정: 2026-11-29 · 작성: MotionLab 팀
+- 문서 ID: SYS-07 · 버전: 2.5 · 최종 수정: 2026-11-30 · 작성: MotionLab 팀
 - 목적: 저장 구조·요청 경로·응답 필드·소유권 요약.
 - 관련 문서: [문서 안내](00_문서_안내_및_변경_절차.md), [수치·계산식](11_수치와_지표_계산식.md)
 
@@ -188,7 +188,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 | 항목 | 내용 |
 |---|---|
 | GET /api/health | busy_mine 추가: 요청 쿠키의 소유자 기록이 서버에서 processing이면 true(읽기 전용, 소유자 생성 안 함) |
-| 업로드 | 확장자 .mp4·.webm·.mov, 원본 ≤ MAX_RAW_UPLOAD_MB(기본 300MB, 티켓 bytes 상한 동일). 변환 필요 시 저장 mime video/mp4·크기는 변환본. 변환 불가 400. /api/config에 max_upload_bytes(원본)·max_stored_bytes(90MB) |
+| 업로드 | 확장자 .mp4·.webm·.mov, 원본 ≤ MAX_RAW_UPLOAD_MB(기본 300MB, 티켓 bytes 상한 동일). 변환 필요 시 저장 mime video/mp4·크기는 변환본. 코덱 확인·변환은 ffmpeg/ffprobe, 없으면 PyAV(오프라인판). 둘 다 없으면 변환 불가 400. /api/config에 max_upload_bytes(원본)·max_stored_bytes(90MB) |
 | 변환 | sessions.pending_conversion INTEGER DEFAULT0. 원본을 먼저 queued로 저장, 변환 완료 트랜잭션에서 mime/bytes/duration/video_path 변경·원본은 garbage로 등록. generation/status 불일치 시 게시 금지 |
 | health | status ok/degraded, worker_alive·worker_healthy·worker_last_progress·worker_last_tick. start_worker=False는 테스트/격리 모드 |
 | 프록시 403 | 상태 변경 요청이 다른 사이트에서 오면 {detail:"다른 사이트에서 보낸 요청은 처리하지 않습니다."} |
@@ -206,6 +206,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 2.5 | 2026-11-30 | 업로드 변환 도구: ffmpeg 또는 PyAV |
 | 2.4 | 2026-11-29 | count_paths·repetitions[].source·count_review.joint_added, 관절 cycle-1.3.0, AI 설명 신체 길이 전송 조건 |
 | 2.3 | 2026-11-26 | 기능 소개·체험을 실제 오프라인 앱 문서와 브라우저 내 동작으로 연결 |
 | 2.2 | 2026-11-25 | 실제 영상·분석 결과를 연결한 랜딩 체험, 오류·비교·수치 표시 기준 보강 |

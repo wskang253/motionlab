@@ -8,7 +8,7 @@ import type {Exercise} from '../../lib/types';
 import type {PoseGuides} from '../../lib/pose3dview';
 import {MANNEQUIN_BALLS,MANNEQUIN_SEGMENTS,VIEW_LABELS,VIEW_PITCH,VIEW_YAW,barPose,orbit,orientPose,pairOffset,torsoEnds,type PlatePoseFrame,type PlateView,type Vec3} from '../../lib/plate3d';
 
-export type MannequinPerson={points?:number[][]|null;frame?:PlatePoseFrame|null;plateMm?:number;trail?:{left:(Vec3|null)[];right:(Vec3|null)[]}};
+export type MannequinPerson={points?:number[][]|null;frame?:PlatePoseFrame|null;scale?:number;plateMm?:number;trail?:{left:(Vec3|null)[];right:(Vec3|null)[]}};
 type Props={exercise:Exercise;mine:MannequinPerson;other?:MannequinPerson|null;mode:'overlay'|'side';onMode:(m:'overlay'|'side')=>void;view:PlateView;viewNonce:number;onView:(v:PlateView)=>void;rotation:number;onRotate:(yaw:number)=>void;guides:PoseGuides;subtitle:string};
 const LINE_CAP=32400;
 
@@ -49,7 +49,7 @@ export function PlateMannequin3D(props:Props){
   let frame=0,visible=true,disposed=false,pitch=.12,localYaw=0,lastView='';
   function schedule(){if(!frame&&visible&&!disposed)frame=requestAnimationFrame(render);}invalidate.current=schedule;
   function apply(i:number,person:MannequinPerson|null|undefined,offset:[number,number],opacity:number){
-   const M=people[i],p=person?orientPose(person.points,person.frame):null;M.g.visible=!!p;if(!p)return;
+   const M=people[i],p=person?orientPose(person.points,person.frame,person.scale):null;M.g.visible=!!p;if(!p)return;
    M.g.position.set(offset[0],0,offset[1]);
    if(opacity<1)M.mats.forEach(m=>{m.opacity=opacity;});M.plateMat.opacity=Math.min(opacity,.9);
    MANNEQUIN_SEGMENTS.forEach(([a,b],k)=>place(M.segs[k],p[a],p[b],M.segs[k].userData.r));
@@ -73,7 +73,7 @@ export function PlateMannequin3D(props:Props){
    const [ox,oz]=pairOffset(yaw,side);
    apply(0,P.mine,[-ox,-oz],1);
    if(P.other)apply(1,P.other,[ox,oz],side?.62:.38);else people[1].g.visible=false;
-   // Native VideoPose3D scale (~metres, not stature-calibrated): frame a standing ~1.7 m person with some headroom.
+   // People are scaled to one body length (bodyScale → BODY_CHAIN, about a standing 1.7 m person): frame that with some headroom.
    const target:Vec3=[0,.8,0],cam=orbit(yaw,pitch,side?4.1:3.7,target);camera.position.set(...cam);camera.lookAt(...target);
    renderer.render(scene,camera);
   }

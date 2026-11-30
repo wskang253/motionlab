@@ -104,6 +104,8 @@
 .plate-vbox.refv{outline:1px dashed color-mix(in srgb,var(--plate-ref) 70%,transparent);outline-offset:-1px}
 .plate-vbox video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .plate-vbox canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* The browser cannot decode the stored video (e.g. MPEG-4 Part 2 saved before 2026-11-30 conversion): say so over the black box. */
+.plate-unplayable{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,460px);margin:0;padding:12px 14px;border-radius:10px;background:rgba(14,17,22,.88);color:#E8EDF3;font-size:14px;line-height:1.55;text-align:center}
 .plate-vbox .tl{position:absolute;z-index:2;pointer-events:none;background:rgba(14,17,22,.82);color:#E8EDF3;left:10px;top:10px}
 .plate-vbox .tr,.plate-vbox .br,.plate-vbox .plate-bl{position:absolute;z-index:2;pointer-events:none;background:rgba(14,17,22,.82);color:#E8EDF3}
 .plate-chip{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px;border-radius:999px;font-size:12px}

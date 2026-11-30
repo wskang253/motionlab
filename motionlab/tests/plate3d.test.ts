@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {orientPose,barPose,pairOffset,orbit,VIEW_YAW,orientedWristTrails,type PlatePoseFrame} from '../src/lib/plate3d.ts';
+import {orientPose,barPose,pairOffset,orbit,VIEW_YAW,orientedWristTrails,bodyScale,BODY_CHAIN,type PlatePoseFrame} from '../src/lib/plate3d.ts';
 import type {PoseFrame} from '../src/lib/types.ts';
 
 /** Standing H36M pose in VideoPose3D camera space (x right, y down, z away), pelvis at the origin. */
@@ -57,4 +57,13 @@ test('wrist trails follow the current rep and break on gaps or low confidence',(
  const {left,right}=orientedWristTrails(frames,[{start:0,end:1}],.9);
  assert.equal(left.filter(Boolean).length,5);assert.ok(left.includes(null),'0.2 -> 0.8 gap splits the path');
  assert.equal(right.filter(Boolean).length,5);
+});
+
+test('body scale brings a big (portrait-video) and a small pose to one body length; feet stay on the floor spot',()=>{
+ const big=standing().map(v=>v.map(x=>x*1.36)),frames=(p:number[][])=>Array.from({length:9},()=>({keypoints3d:p}));
+ const chain=(p:number[][])=>{const d=(i:number,j:number)=>Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1],p[i][2]-p[j][2]);return (d(3,2)+d(2,1)+d(6,5)+d(5,4))/2+d(0,8)+d(8,10);};
+ const a=orientPose(standing(),null,bodyScale(frames(standing())))!,b=orientPose(big,null,bodyScale(frames(big)))!;
+ close(chain(a),BODY_CHAIN);close(chain(b),BODY_CHAIN);close(a[10][1],b[10][1]);
+ close(Math.min(b[3][1],b[6][1]),0);close((b[3][0]+b[6][0])/2,0);
+ assert.equal(bodyScale([]),1);assert.equal(bodyScale(frames([[0,0,0]])),1);
 });

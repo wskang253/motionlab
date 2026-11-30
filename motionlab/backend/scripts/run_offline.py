@@ -28,6 +28,23 @@ DEFAULT_PORT = 47300
 HOSTED_ONLY = ("INFERENCE_PROXY_TOKEN", "BACKEND_PUBLIC_URL", "STORAGE_MODE", "DATABASE_URL", "COOKIE_SECURE")
 
 
+def disable_quick_edit() -> bool:
+    """Windows console QuickEdit: a click inside the black window starts a text selection ("선택" in its title) and
+    freezes the whole app the next time it prints, so analysis sat at 0% (2026-11-30). Turn it off for this console
+    only (right-click paste etc. are unaffected; the setting ends with the window). False when there is no console."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetStdHandle.restype = wintypes.HANDLE
+    handle, mode = kernel.GetStdHandle(-10), wintypes.DWORD()  # STD_INPUT_HANDLE
+    if not handle or handle == wintypes.HANDLE(-1).value or not kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+        return False
+    ENABLE_QUICK_EDIT_MODE, ENABLE_EXTENDED_FLAGS = 0x0040, 0x0080
+    return bool(kernel.SetConsoleMode(handle, (mode.value | ENABLE_EXTENDED_FLAGS) & ~ENABLE_QUICK_EDIT_MODE))
+
+
 def running(port: int) -> bool:
     """Is MotionLab offline already answering on this port?"""
     try:
@@ -80,6 +97,7 @@ def main():
         if not args.no_browser:
             webbrowser.open(url)
         return
+    disable_quick_edit()
     for name in HOSTED_ONLY:
         os.environ.pop(name, None)
     models = args.models.resolve()

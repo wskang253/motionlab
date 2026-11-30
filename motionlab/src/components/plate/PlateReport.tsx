@@ -13,7 +13,9 @@ import {plateFormat as fmt,plateAt,phaseAt,phaseName,mapReferenceTime,positionLa
 import {PoseCanvas} from '../PoseCanvas';
 import {DEFAULT_GUIDES,type PoseView} from '../../lib/pose3dview';
 import type {PlateView} from '../../lib/plate3d';
-import {orientedWristTrails} from '../../lib/plate3d';
+import {bodyScale,orientedWristTrails} from '../../lib/plate3d';
+/** MEDIA_ERR_SRC_NOT_SUPPORTED: e.g. an MPEG-4 Part 2 (mp4v) file stored before the offline edition converted such uploads (2026-11-30). */
+const UNPLAYABLE='이 영상은 브라우저가 재생할 수 없는 형식(예: MPEG-4 Part 2)이라 화면이 검게 보여요. 분석 결과는 그대로 볼 수 있고, 영상을 다시 올리면 재생 가능한 MP4로 바꿔 저장해요.';
 import {PlateMannequin3D} from './PlateMannequin3D';
 import {PlateSplitLayout} from './PlateSplitLayout';
 import {PoseControls} from '../result/PoseControls';
@@ -39,7 +41,7 @@ const SETTINGS_KEY='motionlab.plate.settingsOpen';
 export function PlateReport({session,analysis,videoUrl,initialReferenceId,onReanalyzed}:{session:Session;analysis:Analysis;videoUrl:string;initialReferenceId:string|null;onReanalyzed?:(s:Session)=>void}){
  const plate=analysis.plate!,reps=plate.repetitions,exercise=session.exercise,labels=positionLabels(exercise);
  // Pairing and server data
- const [referenceId,setReferenceId]=useState(initialReferenceId),[refresh,setRefresh]=useState(0),[error,setError]=useState('');
+ const [referenceId,setReferenceId]=useState(initialReferenceId),[refresh,setRefresh]=useState(0),[error,setError]=useState(''),[unplayable,setUnplayable]=useState(false);
  useEffect(()=>{setReferenceId(initialReferenceId);},[initialReferenceId]);
  const linked=useLinkedReference(session.id,referenceId,refresh,setError);
  const choices=useReferenceChoices(session.id,exercise,refresh,setError);
@@ -107,12 +109,13 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
    if(own&&r.session)onReanalyzed?.(r.session);else setRefresh(n=>n+1);}catch(e){setError((e as Error).message);}finally{setBusy(false);}});
  const onReanalyze=useCallback((role:'user'|'ref',mm:number)=>void reanalyze.current(role,mm),[reanalyze]);
 
+ const myScale=useMemo(()=>bodyScale(analysis.frames),[analysis.frames]),refScale=useMemo(()=>bodyScale(linked?.analysis?.frames),[linked?.analysis?.frames]);
  const marked=useMemo(()=>new Set([...(usable?.findings.cards.filter(c=>!c.all).flatMap(c=>c.reps)??[]),...(usable?.findings.outliers.map(o=>o.rep)??[])]),[usable]);
  const phase=phaseAt(reps,time,exercise),refPhase=other?phaseAt(other.repetitions,refTime,exercise):'rest';
 
  const stage=<section className="panel plate-stage" id="plate-stage">
   <div className={`plate-sgrid ${linked?.analysis?'paired':''}`}>
-   <div className="plate-vbox" style={{aspectRatio:`${plate.width}/${plate.height}`}}><video ref={setMine} src={ownHeld.current?.url} playsInline muted preload="auto" onClick={()=>void playback.toggle()}/>{skeleton&&<PoseCanvas frame={frame} frames={analysis.frames} video={mine} angles={angles} exercise={exercise} trail={wrist?analysis.repetitions:null}/>}{path&&<PlateOverlay plate={plate} time={time} who="user"/>}
+   <div className="plate-vbox" style={{aspectRatio:`${plate.width}/${plate.height}`}}><video ref={setMine} src={ownHeld.current?.url} playsInline muted preload="auto" onClick={()=>void playback.toggle()} onError={e=>{if(e.currentTarget.error?.code===4)setUnplayable(true);}}/>{unplayable&&<p className="plate-unplayable" role="alert">{UNPLAYABLE}</p>}{skeleton&&<PoseCanvas frame={frame} frames={analysis.frames} video={mine} angles={angles} exercise={exercise} trail={wrist?analysis.repetitions:null}/>}{path&&<PlateOverlay plate={plate} time={time} who="user"/>}
     <span className="plate-chip tl"><b/>내 영상</span><span className="plate-cnt tr">{reps.filter(r=>r.back<=time).length}<small>/ {reps.length}회</small></span>
     <span className="plate-bl"><span>원판 이동</span><strong>{fmt(plateAt(plate,time)?.depth_cm)}</strong><small>cm</small></span><span className="plate-phase br"><b style={{background:PHASE_VAR[phase]}}/>{phaseName(phase,exercise)}</span></div>
    {linked?.analysis&&<div className="plate-vbox refv" style={{aspectRatio:other?`${other.width}/${other.height}`:`${plate.width}/${plate.height}`}}><video ref={setRefVideo} src={linked.video_url} playsInline muted preload="auto" onLoadedMetadata={e=>{const v=e.currentTarget;v.currentTime=target(time);v.playbackRate=playback.speed;if(playback.playing)void v.play().catch(()=>{});}} onError={()=>{if(Date.now()-mediaRetry.current>10000){mediaRetry.current=Date.now();setRefresh(n=>n+1);}else setError('기준 영상을 재생하지 못했어요. 잠시 후 다시 선택해 주세요.');}}/>{skeleton&&<PoseCanvas frame={refFrame} frames={linked.analysis.frames} video={refVideo} angles={angles} exercise={exercise} trail={wrist?linked.analysis.repetitions:null}/>}{path&&other&&<PlateOverlay plate={other} time={refTime} who="ref"/>}
@@ -121,10 +124,10 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
   </div>
   {show3d&&<div className="plate-three">
    <div className="plate-3d-grid"><PlateMannequin3D exercise={exercise} mode={poseMode} onMode={setPoseMode} view={view} viewNonce={viewNonce} onView={chooseView} rotation={rotation} onRotate={setRotation} guides={guides}
-    subtitle={usable?.user.skeleton_source==='2d'?'3D 좌표 없음 · 각도는 2D':usable?.user.pose3d?.upright?'서 있는 자세로 수직축 맞춤 · 모델 자체 크기':'카메라 축 기준 · 모델 자체 크기'}
-    mine={{points:frame?.keypoints3d,frame:usable?.user.pose3d,plateMm:plate.options.plate_mm,trail:wrist?orientedWristTrails(analysis.frames,analysis.repetitions,time,usable?.user.pose3d):undefined}}
-    other={linked?.analysis?{points:refFrame?.keypoints3d,frame:usable?.ref?.pose3d,plateMm:other?.options.plate_mm}:null}/></div>
-   <p className="plate-note">{linked?.analysis?'흰 모형: 내 자세 · 파란 모형: 기준 자세. ':''}3D 모형의 바벨은 두 손목 사이에 그린 표시이며 원판 추적 위치가 아닙니다. 3D 자세와 각도는 표시용 추정값이며 실측 공간 좌표가 아닙니다.{!frame?.keypoints3d?.length&&' 이 순간의 3D 좌표가 없습니다.'}</p></div>}
+    subtitle={usable?.user.skeleton_source==='2d'?'3D 좌표 없음 · 각도는 2D':usable?.user.pose3d?.upright?'서 있는 자세로 수직축 맞춤 · 몸 크기 맞춤':'카메라 축 기준 · 몸 크기 맞춤'}
+    mine={{points:frame?.keypoints3d,frame:usable?.user.pose3d,scale:myScale,plateMm:plate.options.plate_mm,trail:wrist?orientedWristTrails(analysis.frames,analysis.repetitions,time,usable?.user.pose3d,myScale):undefined}}
+    other={linked?.analysis?{points:refFrame?.keypoints3d,frame:usable?.ref?.pose3d,scale:refScale,plateMm:other?.options.plate_mm}:null}/></div>
+   <p className="plate-note">{linked?.analysis?'흰 모형: 내 자세 · 파란 모형: 기준 자세. ':''}3D 모형의 바벨은 두 손목 사이에 그린 표시이며 원판 추적 위치가 아닙니다. 영상마다 3D 크기가 달라(세로 영상은 더 크게 나옴) 두 모형을 같은 몸 길이로 맞춰 그립니다. 3D 자세와 각도는 표시용 추정값이며 실측 공간 좌표가 아닙니다.{!frame?.keypoints3d?.length&&' 이 순간의 3D 좌표가 없습니다.'}</p></div>}
   <PlateTimeline plate={plate} exercise={exercise} duration={analysis.duration_seconds} time={time} cards={usable?.findings.cards??[]} outliers={usable?.findings.outliers??[]} onSeek={t=>{actions.current.pause();playback.seek(t);}} onStep={d=>{actions.current.pause();playback.step(d);}} onFinding={onGo} onMark={(n,t,card)=>{actions.current.pause();setSelected(n-1);playback.seek(t);if(card)flashCard(card);}}/>
   <div className="plate-ctrl">
    <button type="button" className="plate-play" aria-label={playback.playing?'일시정지':'재생'} onClick={()=>void playback.toggle()}>{playback.playing?<Pause size={20}/>:<Play size={20}/>}</button>

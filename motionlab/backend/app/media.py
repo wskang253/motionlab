@@ -21,7 +21,9 @@ MAX_DURATION_SECONDS = 180
 MAX_FRAME_PIXELS = 1920 * 1080
 MIME_TYPES = {".mp4": "video/mp4", ".webm": "video/webm"}
 # 2026-11-08: phone videos (iPhone .MOV/HEVC, 4K, >90MB) are accepted up to this size and converted to H.264 MP4 with
-# ffmpeg (in the server image). Without ffmpeg (offline edition) such files get a clear message instead.
+# ffmpeg (in the server image). 2026-11-30: without ffmpeg (offline edition) the bundled PyAV (FFmpeg libraries with
+# libx264) probes and converts instead; before that, MPEG-4 Part 2 (mp4v) uploads were stored as-is and showed a black
+# player. Only when neither is available do such files get a clear message.
 MAX_RAW_UPLOAD_BYTES = int(os.getenv("MAX_RAW_UPLOAD_MB", "300")) * 1024 * 1024
 RAW_TYPES = {**MIME_TYPES, ".mov": "video/quicktime"}
 BROWSER_CODECS = {"h264", "vp8", "vp9", "av1"}
@@ -35,11 +37,37 @@ def _tool(name: str) -> str | None:
     return shutil.which(name)
 
 
+# PyAV decoder names that are the same browser codec as ffprobe's codec_name.
+_PYAV_CODECS = {"libdav1d": "av1", "libaom-av1": "av1", "libvpx-vp9": "vp9", "libvpx": "vp8"}
+
+
+def _pyav():
+    """PyAV with an H.264 encoder (bundled in the offline EXE), or None."""
+    try:
+        import av
+    except ImportError:
+        return None
+    return av if "libx264" in av.codecs_available else None
+
+
+def _probe_pyav(path: Path) -> dict | None:
+    av = _pyav()
+    if av is None:
+        return None
+    try:
+        with av.open(str(path)) as container:
+            context = container.streams.video[0].codec_context
+            return {"codec": _PYAV_CODECS.get(context.name, context.name), "width": int(context.width or 0),
+                    "height": int(context.height or 0)}
+    except (av.FFmpegError, IndexError, OSError, ValueError):
+        return None  # not a readable video: validate_video rejects it at upload (400) as before
+
+
 def probe(path: Path) -> dict | None:
-    """codec / width / height of the first video stream (after rotation is not applied), or None without ffprobe."""
+    """codec / width / height of the first video stream (after rotation is not applied); ffprobe, else PyAV, else None."""
     tool = _tool("ffprobe")
     if not tool:
-        return None
+        return _probe_pyav(path)
     try:
         out = subprocess.run([tool, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height",
                               "-of", "json", str(path)], capture_output=True, timeout=60, check=True).stdout
@@ -59,15 +87,79 @@ def needs_conversion(path: Path, suffix: str, size: int) -> bool:
 
 
 def require_converter():
-    if not _tool('ffmpeg'):
+    if not _tool('ffmpeg') and _pyav() is None:
         raise ValueError(NO_CONVERTER)
+
+
+def _fit(width: int, height: int, long_side: int, short_side: int) -> tuple[int, int]:
+    """Shrink (never enlarge) into long×short (landscape) or short×long (portrait), even sides, aspect kept."""
+    box_w, box_h = (long_side, short_side) if width >= height else (short_side, long_side)
+    scale = min(1.0, box_w / width, box_h / height)
+    return max(2, int(width * scale) // 2 * 2), max(2, int(height * scale) // 2 * 2)
+
+
+def _encode_pyav(av, source: Path, out: Path, long_side: int, short_side: int, crf: int, cancelled) -> None:
+    """One PyAV pass: first video stream → H.264 yuv420p MP4 (faststart, no audio), display rotation applied to the
+    pixels like ffmpeg's autorotate, original timestamps kept, at most MAX_DURATION_SECONDS + 1 s."""
+    import numpy as np
+    began = time.monotonic()
+    with av.open(str(source)) as reader, av.open(str(out), "w", format="mp4", options={"movflags": "+faststart"}) as writer:
+        video = reader.streams.video[0]
+        video.thread_type = "AUTO"
+        rate = video.average_rate or video.guessed_rate or 30
+        encoder, first, size = None, None, (0, 0)
+        for index, frame in enumerate(reader.decode(video)):
+            if cancelled():
+                raise ValueError('영상 변환을 취소했습니다.')
+            if time.monotonic() - began > 900:
+                raise ValueError("영상 변환이 너무 오래 걸려요. 더 짧거나 해상도가 낮은 영상으로 올려 주세요.")
+            pts = frame.pts if frame.pts is not None else int(index / rate / video.time_base)
+            first = pts if first is None else first
+            if (pts - first) * video.time_base > MAX_DURATION_SECONDS + 1:
+                break
+            turns = round((frame.rotation or 0) / 90) % 4  # counter-clockwise quarter turns, as np.rot90
+            image = av.VideoFrame.from_ndarray(np.ascontiguousarray(np.rot90(frame.to_ndarray(format="rgb24"), turns)),
+                                               format="rgb24") if turns else frame
+            if encoder is None:
+                size = _fit(image.width, image.height, long_side, short_side)
+                encoder = writer.add_stream("libx264", rate=rate)
+                encoder.width, encoder.height, encoder.pix_fmt = size[0], size[1], "yuv420p"
+                encoder.codec_context.time_base = video.time_base
+                encoder.options = {"preset": "veryfast", "crf": str(crf), "threads": "2"}
+            image = image.reformat(width=size[0], height=size[1], format="yuv420p")
+            image.pts, image.time_base = pts - first, video.time_base
+            writer.mux(encoder.encode(image))
+        if encoder is None:
+            raise ValueError("해독할 수 있는 영상 프레임이 없습니다.")
+        writer.mux(encoder.encode(None))
+
+
+def _convert_pyav(av, path: Path, cancelled) -> Path:
+    out = path.with_name(path.stem + "-converted.mp4")
+    for long_side, short_side, crf in ((1920, 1080, 23), (1280, 720, 28)):
+        try:
+            _encode_pyav(av, path, out, long_side, short_side, crf, cancelled)
+        except ValueError:
+            out.unlink(missing_ok=True)
+            raise
+        except (av.FFmpegError, OSError, IndexError) as error:
+            out.unlink(missing_ok=True)
+            raise ValueError("영상을 변환하지 못했어요. 손상되지 않은 영상인지 확인하거나 MP4로 저장해 올려 주세요.") from error
+        if out.stat().st_size <= MAX_UPLOAD_BYTES:
+            return out
+    out.unlink(missing_ok=True)
+    raise ValueError("변환해도 90MB를 넘는 영상이에요. 더 짧게 잘라 올려 주세요.")
 
 
 def convert_video(path: Path, cancelled=lambda: False) -> Path:
-    """H.264 MP4 within Full HD (portrait too), no audio, ≤ MAX_UPLOAD_BYTES; a second, smaller pass if needed."""
+    """H.264 MP4 within Full HD (portrait too), no audio, ≤ MAX_UPLOAD_BYTES; a second, smaller pass if needed.
+    ffmpeg when installed (server image), otherwise PyAV (offline edition)."""
     tool = _tool("ffmpeg")
     if not tool:
-        raise ValueError(NO_CONVERTER)
+        av = _pyav()
+        if av is None:
+            raise ValueError(NO_CONVERTER)
+        return _convert_pyav(av, path, cancelled)
     out = path.with_name(path.stem + "-converted.mp4")
     for long_side, short_side, crf in ((1920, 1080, 23), (1280, 720, 28)):
         box = (f"scale=w='if(gte(iw,ih),min({long_side},iw),min({short_side},iw))':h='if(gte(iw,ih),min({short_side},ih),min({long_side},ih))'"

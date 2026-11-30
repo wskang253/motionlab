@@ -13,12 +13,32 @@ export function validPoints(points:number[][]|undefined|null):points is number[]
  return !!points&&points.length===17&&points.every(p=>p.length>=3&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Number.isFinite(p[2]));
 }
 /** H36M joints in the display frame: oriented, feet on y=0 (per frame, team scale_floor), standing anchor at x=z=0. */
-export function orientPose(points:number[][]|undefined|null,frame?:PlatePoseFrame|null):Vec3[]|null{
+/** `scale` (bodyScale) resizes about the standing foot centre on the floor, so feet stay on the floor at the same spot. */
+export function orientPose(points:number[][]|undefined|null,frame?:PlatePoseFrame|null,scale=1):Vec3[]|null{
  if(!validPoints(points))return null;
  const b=frame?.basis?.length===3?frame.basis:CAMERA_BASIS,a=frame?.anchor??[0,0];
  const out=points.map(p=>[0,1,2].map(r=>b[r][0]*p[0]+b[r][1]*p[1]+b[r][2]*p[2]) as Vec3);
  const floor=Math.min(out[3][1],out[6][1]);
- return out.map(([x,y,z])=>[x-a[0],y-floor,z-a[1]]);
+ return out.map(([x,y,z])=>[(x-a[0])*scale,(y-floor)*scale,(z-a[1])*scale]);
+}
+
+/** Display body length: ankle→knee→hip (mean of both legs) + pelvis→thorax + thorax→head top. About 1.5 for a
+ * standing ~1.7 m person in VideoPose3D units, which the 3D camera framing assumes. */
+export const BODY_CHAIN=1.5;
+/** VideoPose3D has no metric scale: the size of its output follows how big the person looks in the frame (the same
+ * kind of body came out 1.48 in a landscape and 2.02 in a portrait video). For the mannequins both people are scaled
+ * to BODY_CHAIN using the video's median body length (posture and angles are unchanged). 1 when there is too little 3D. */
+export function bodyScale(frames:readonly {keypoints3d?:number[][]|null}[]|undefined|null):number{
+ const lengths:number[]=[];
+ for(const f of frames??[]){
+  const p=f.keypoints3d;if(!validPoints(p))continue;
+  const d=(i:number,j:number)=>Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1],p[i][2]-p[j][2]);
+  lengths.push((d(3,2)+d(2,1)+d(6,5)+d(5,4))/2+d(0,8)+d(8,10));
+ }
+ if(lengths.length<5)return 1;
+ lengths.sort((x,y)=>x-y);
+ const mid=lengths.length>>1,median=lengths.length%2?lengths[mid]:(lengths[mid-1]+lengths[mid])/2;
+ return median>1e-6?Math.min(3,Math.max(1/3,BODY_CHAIN/median)):1;
 }
 
 /** Team mannequin parts translated to H36M ids (MP 11/12 shoulders -> 11/14, 23/24 hips -> 4/1, ...). */
@@ -44,11 +64,11 @@ export function pairOffset(yaw:number,side:boolean,gap=.5):[number,number]{
  return side?[Math.sin(yaw)*gap,-Math.cos(yaw)*gap]:[0,0];
 }
 /** Wrist paths (H36M 13 left / 16 right) of the current rep up to `time`, in the same display frame. */
-export function orientedWristTrails(frames:PoseFrame[],reps:{start:number;end:number}[],time:number,frame?:PlatePoseFrame|null){
+export function orientedWristTrails(frames:PoseFrame[],reps:{start:number;end:number}[],time:number,frame?:PlatePoseFrame|null,scale=1){
  const start=reps.find(r=>time>=r.start&&time<=r.end)?.start??time-2,left:(Vec3|null)[]=[],right:(Vec3|null)[]=[];let last=-Infinity;
  for(const f of frames){
   if(f.time<start||f.time>time)continue;
-  const p=orientPose(f.keypoints3d,frame);
+  const p=orientPose(f.keypoints3d,frame,scale);
   if(!p||f.time-last>.3){if(left.at(-1))left.push(null);if(right.at(-1))right.push(null);}
   if(!p)continue;
   if((f.keypoints?.[9]?.[2]??0)>=.35)left.push(p[13]);else if(left.at(-1))left.push(null);
