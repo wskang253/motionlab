@@ -62,7 +62,7 @@ export function GuideView({onNavigate}:{onNavigate:(v:View)=>void}){
   <aside className="gd-honest" aria-labelledby="gd-honest-title"><h2 id="gd-honest-title"><Info size={16} aria-hidden="true"/>먼저 알아 두세요</h2>
    <ul><li>업로드 영상의 반복 횟수·깊이·템포·속도는 원판 추적으로, 각도와 골격은 RTMPose가 추정한 관절 위치로, 웹캠 횟수는 관절 위치로 계산한 <strong>추정값</strong>이에요.</li>
     <li>자세 점수나 자세 진단은 하지 않아요. 품질 수치는 관절이 얼마나 잘 잡혔는지(추적 신뢰도)예요.</li>
-    <li>반복은 학습된 동작 인식(ST-GCN)이 아니라 정해 둔 규칙으로 세요. 바벨 추적도 없어요.</li></ul></aside>
+    <li>원판이 보이지 않는 구간과 웹캠의 반복은 팀이 학습한 ST-GCN/TCN 동작 단계 모델(준비·내림·올림)이 관절 움직임으로 세요.</li></ul></aside>
   <section className="gd-flow-wrap panel" aria-labelledby="gd-flow-title"><span className="eyebrow">시스템</span><h2 id="gd-flow-title">전체 구조</h2>
    <p className="gd-flow-lead">{OFFLINE?'오프라인판은 화면·분석·기록 저장을 모두 이 PC에서 해요. 영상과 웹캠 화면은 인터넷으로 나가지 않아요.':'화면은 Vercel에서 제공하고, 분석과 기록 저장은 Azure 서버가 맡아요. 영상과 웹캠 화면은 Azure로 바로 전송돼요.'}</p>
    <ol className="gd-flow" role="list">{FLOW.map((f,i)=><li key={f.title}><span className="gd-flow-num" aria-hidden="true">{i+1}</span><strong>{f.title}</strong><span>{f.detail}</span></li>)}</ol></section>

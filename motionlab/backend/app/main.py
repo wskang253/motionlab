@@ -839,6 +839,7 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 import numpy as np
                 from .counter import ExerciseCounter
                 from .kalman import KalmanPoints, counter_update
+                from . import stgcn
                 from .inference import PersonTracker
                 from .selection import CameraCheck, StartPoseSelector, select_live
                 engine = _engine()
@@ -847,7 +848,7 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                     await websocket.close(code=1011)
                     return
                 await websocket.send_json({"type": "ready", "exercise": payload["exercise"]})
-                counter = None
+                counter = model = None
                 tracker = PersonTracker(LIVE_DETECT_EVERY)
                 selector = StartPoseSelector(payload["exercise"])
                 check = CameraCheck(payload["exercise"])  # counting waits until the camera angle shows the counted joint
@@ -859,7 +860,8 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 while time.monotonic() - started < 90:
                     data = await asyncio.wait_for(websocket.receive_json(), timeout=20)
                     if data.get("type") == "stop":
-                        await websocket.send_json({"type": "stopped", "rep_count": len(counter.repetitions) if counter else 0})
+                        count = model.count if model is not None else len(counter.repetitions) if counter else 0
+                        await websocket.send_json({"type": "stopped", "rep_count": count})
                         break
                     try:
                         frame_request = FrameRequest.model_validate(data)
@@ -892,6 +894,9 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                     if counter is None:
                         counter = ExerciseCounter(payload["exercise"], aspect_ratio=width / height)
                         kalman = KalmanPoints()  # same 관절 안정화 as the upload counter
+                        # Same ST-GCN/TCN phase model as uploads (frames interpolated onto its 15 fps grid).
+                        if stgcn.available() and payload["exercise"] in stgcn.CLASSES:
+                            model = stgcn.StgcnCounter(payload["exercise"], width / height)
                         dimensions = (width, height)
                     timestamp = frame_request.timestamp
                     if last_timestamp >= 0 and timestamp - last_timestamp > 1.0:
@@ -917,7 +922,9 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                         frame = counter.preview(pose.keypoints, timestamp, "camera_check")  # shown, not counted
                         kalman.reset()
                     else:
-                        frame = counter_update(counter, kalman, pose.keypoints, timestamp)
+                        frame = counter_update(counter, kalman, pose.keypoints, timestamp, model)
+                    if model is not None and camera is not None and camera["state"] == "checking":
+                        frame["rep_count"] = model.count
                     if pose.keypoints is None and pose.reason in ("multiple_people", "awaiting_target"):
                         frame["tracking_reason"] = pose.reason
                     frame["target"] = target

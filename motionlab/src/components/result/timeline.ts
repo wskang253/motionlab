@@ -72,5 +72,5 @@ export function averageRepSeconds(reps:Repetition[]):number|null{
 }
 /** The analyser always opens with "how reps are counted" and closes with "quality is tracking confidence" (counter.py feedback()).
  * The summary shows only the messages in between — tracking, camera and partial-rep notes about this video. */
-const STANDING_NOTES=['선택한 종목의 관절 각도와 단계 전환으로 반복을 계산합니다','품질 수치는 관절 추적 신뢰도'];
+const STANDING_NOTES=['선택한 종목의 관절 각도와 단계 전환으로 반복을 계산합니다','관절 경로 횟수는 팀이 학습한 ST-GCN/TCN','품질 수치는 관절 추적 신뢰도'];
 export const keyNotes=(feedback:string[]|null|undefined)=>(feedback||[]).filter(m=>m&&!STANDING_NOTES.some(n=>m.startsWith(n)));

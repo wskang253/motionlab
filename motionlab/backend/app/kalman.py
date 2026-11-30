@@ -86,13 +86,20 @@ class KalmanPoints:
         return out
 
 
-def counter_update(counter, kalman: KalmanPoints, keypoints, timestamp: float) -> dict:
+def counter_update(counter, kalman: KalmanPoints, keypoints, timestamp: float, model=None) -> dict:
     """Count on Kalman-filtered joints, but save the analysed RTMPose points in the frame.
 
     The screens apply the same filter (흔들림 보정, on by default), so the angles they show match the counted ones, and
-    switching 흔들림 보정 off still shows the points exactly as RTMPose gave them."""
+    switching 흔들림 보정 off still shows the points exactly as RTMPose gave them.
+    model: an app.stgcn.StgcnCounter fed the same filtered joints. When given, it decides the shown phase and the count
+    (the rule counter still supplies the joint angles)."""
     smooth = kalman.update(keypoints, timestamp) if keypoints is not None else kalman.reset()
     frame = counter.update(smooth, timestamp)
+    if model is not None:
+        phase = model.update(smooth if frame.get("keypoints") else None, timestamp)
+        if phase is not None and frame.get("keypoints"):
+            frame["phase"] = phase
+        frame["rep_count"] = model.count
     if keypoints is not None and frame.get("keypoints"):
         frame["keypoints"] = np.asarray(keypoints, dtype=np.float64).round(6).tolist()
     return frame

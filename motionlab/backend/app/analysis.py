@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 from .counter import ExerciseCounter, RULES_VERSION
 from .kalman import KalmanPoints, counter_update
+from . import stgcn
 from .inference import FOOT_SKELETON, ModelUnavailable, PersonTracker, env_int, get_engine
 from .pose3d import lift_frames, H36M_CONNECTIONS
 from .media import validate_video
@@ -52,6 +53,8 @@ def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str],
             raise ValueError("최대 180초 길이의 영상을 업로드해 주세요.")
         counter = ExerciseCounter(exercise, aspect_ratio=width / height)
         kalman = KalmanPoints()  # 관절 안정화: the counter reads filtered joints, frames keep the RTMPose points
+        # Team ST-GCN/TCN phase model counts the joint path; the rule counter stays for joint angles (and as fallback).
+        model = stgcn.StgcnCounter(exercise, width / height) if stgcn.available() and exercise in stgcn.CLASSES else None
         tracker = PersonTracker(detect_every or DETECT_EVERY) if track else None
         if tracker is not None and target:
             tracker.seed(np.asarray(target["box"], dtype=np.float64) * np.array([width, height, width, height]))
@@ -85,7 +88,7 @@ def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str],
                 raise ValueError("영상의 실제 길이가 180초 제한을 초과합니다.")
             previous_time = timestamp
             pose = engine.estimate(image, tracker)
-            frame = counter_update(counter, kalman, pose.keypoints, timestamp)
+            frame = counter_update(counter, kalman, pose.keypoints, timestamp, model)
             if pose.keypoints is None and pose.reason == "multiple_people":
                 frame["tracking_reason"] = "multiple_people"
             if feet:  # Halpe26 heel/toe points; [] on frames without a pose
@@ -106,12 +109,22 @@ def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str],
             pose3d_status, pose3d_message = "unavailable", "비교 실행이라 3D 추론을 건너뛰었습니다."
         if is_cancelled():
             raise AnalysisCancelled("사용자가 분석을 취소했습니다.")
+        repetitions, rep_count, feedback, count_model = counter.repetitions, counter.rep_count, counter.feedback(), None
+        if model is not None:
+            repetitions = model.repetitions(frames)
+            rep_count, count_model = len(repetitions), {"version": stgcn.VERSION, "action": model.action(),
+                "rule_rep_count": counter.rep_count, "rule_repetitions": counter.repetitions}
+            for frame in frames:  # the screens' running count follows the final reps (UP end times)
+                frame["rep_count"] = sum(r["end"] <= frame["time"] + 1e-9 for r in repetitions)
+            feedback = [stgcn.FEEDBACK] + [m for m in feedback[1:] if "끝나지 않은 동작" not in m]
+            if not repetitions:
+                feedback.insert(1, stgcn.NO_REPS[exercise])
         result = {"schema_version": 1, "engine": "rtmpose", "model_version": engine.model_version,
-            "rules_version": RULES_VERSION, "exercise": exercise, "rep_count": counter.rep_count,
+            "rules_version": RULES_VERSION, "exercise": exercise, "rep_count": rep_count, "count_model": count_model,
             "duration_seconds": round(min(duration, MAX_DURATION_SECONDS), 4),
             "valid_frame_ratio": round(counter.valid_frames / max(counter.total_frames, 1), 4),
             "fps": round(fps / stride, 4), "source_fps": fps, "width": width, "height": height,
-            "frames": frames, "repetitions": counter.repetitions, "feedback": counter.feedback(),
+            "frames": frames, "repetitions": repetitions, "feedback": feedback,
             "pose_skeleton": getattr(engine, "skeleton", "COCO17"), "foot_skeleton": FOOT_SKELETON if feet else None,
             "target": target if tracker is not None and target else None,
             "tracking_diagnostics": {"frame_count": len(frames),

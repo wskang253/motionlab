@@ -22,6 +22,8 @@ folder, data, video = (Path(value).resolve() for value in sys.argv[1:4])
 import re
 PLATE_RULES = re.search(r'^RULES_VERSION = "([^"]+)"', (Path(__file__).resolve().parents[1] / 'backend' / 'app' / 'plate.py')
                         .read_text(encoding='utf-8'), re.M).group(1)
+COUNT_MODEL = re.search(r'^VERSION = "([^"]+)"', (Path(__file__).resolve().parents[1] / 'backend' / 'app' / 'stgcn.py')
+                        .read_text(encoding='utf-8'), re.M).group(1)  # joint path: team ST-GCN/TCN must be in use
 port = int(sys.argv[4]) if len(sys.argv) > 4 else 47399
 base = f"http://127.0.0.1:{port}"
 assert (folder / "MotionLabOffline.exe").is_file(), folder
@@ -109,6 +111,8 @@ try:
     check("plate result", analysis.get("count_source") == "plate" and analysis.get("rules_version") == PLATE_RULES,
           f"reps {analysis.get('rep_count')} source {analysis.get('count_source')} rules {analysis.get('rules_version')} "
           f"tracking {plate.get('tracking_ratio')}")
+    check("joint count model", (analysis.get("count_model") or {}).get("version") == COUNT_MODEL,
+          f"{(analysis.get('count_model') or {}).get('version')} (rule counter {(analysis.get('count_model') or {}).get('rule_rep_count')})")
     results["rep_count"] = analysis.get("rep_count")
 finally:
     exe.terminate()

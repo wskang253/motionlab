@@ -64,6 +64,8 @@ def check_models(models: Path) -> list[str]:
         missing.append("plate/plate_tiny.onnx (팀원 원판 모델)")
     if not (models / "videopose3d" / "videopose3d_h36m_243.onnx").is_file():
         missing.append("videopose3d/videopose3d_h36m_243.onnx (scripts/export_videopose3d_onnx.py; 없으면 3D는 PyTorch 필요)")
+    if not (models / "stgcn" / "stgcn_tcn_kalman_fold_0.onnx").is_file():
+        missing.append("stgcn/stgcn_tcn_kalman_fold_0.onnx (팀 ST-GCN/TCN 동작 단계 모델)")
     return missing
 
 def main():

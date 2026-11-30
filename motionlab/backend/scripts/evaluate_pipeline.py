@@ -36,9 +36,10 @@ COMPLETE = ("start", "far_in", "far_out", "back", "down", "up")  # a plate repet
 
 
 def versions(engine) -> dict:
-    from app import count_paths, counter, plate, plate_association
+    from app import count_paths, counter, plate, plate_association, stgcn
     from app.analysis import ANALYSIS_FPS
     return {"pose_model": engine.model_version, "counter_rules": counter.RULES_VERSION, "plate_rules": plate.RULES_VERSION,
+            "count_model": stgcn.VERSION if stgcn.available() else None,
             "association": plate_association.VERSION, "count_paths": count_paths.VERSION, "analysis_fps": ANALYSIS_FPS,
             "plate_model": plate.model_digest(plate.model_path())[:16], "plate_mm": PLATE_MM, "selection": "largest_candidate"}
 

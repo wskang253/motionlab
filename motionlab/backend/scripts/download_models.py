@@ -138,7 +138,7 @@ def main():
     manifest["pose_models"] = models
     manifest["pose"] = dict(models[active])
     manifest["version"] = f"{manifest['detector']['label']}+{manifest['pose']['label']}"
-    manifest["notice"] = "Public pretrained models. This app does not reproduce the PPT's trained ST-GCN/AGCN/TCN results."
+    manifest["notice"] = "Public pretrained detector/pose/3D models. The joint count path uses the team's trained ST-GCN/TCN phase model (manifest action)."
     licenses = directory / "licenses"
     licenses.mkdir(exist_ok=True)
     for name, url in SOURCES.items():

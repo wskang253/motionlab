@@ -55,7 +55,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 | Plan | exercise,weight,reps,sets |
 | Training | id,started/ended/active(Unix ms),plan,sets[]. 세트: id,started,ended,rest(ms),exercise,weight,reps,video(session id 또는 null) |
 | Routine | id,name,exercises(Plan[]) |
-| 미구현 | analysis.action(ST-GCN), 학습 기반 종목/단계 점수는 현재 응답에 없음 |
+| 관절 횟수 모델 | analysis.count_model{version, action(종목 확률, 참고용), rule_rep_count, rule_repetitions}. 반복 source=stgcn, 관절이 잡힌 프레임의 phase는 ready·lowering·rising. count_model이 없으면 규칙 카운터 결과(과거 분석 포함) |
 
 숫자별 식·범위·결측은 [SYS-11](11_수치와_지표_계산식.md). 원판·AI 설명·오프라인 관련 필드는 아래 §6~§11.
 
@@ -206,7 +206,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
-| 2.5 | 2026-11-30 | 업로드 변환 도구: ffmpeg 또는 PyAV |
+| 2.5 | 2026-11-30 | 업로드 변환 도구: ffmpeg 또는 PyAV. analysis.count_model·반복 source=stgcn |
 | 2.4 | 2026-11-29 | count_paths·repetitions[].source·count_review.joint_added, 관절 cycle-1.3.0, AI 설명 신체 길이 전송 조건 |
 | 2.3 | 2026-11-26 | 기능 소개·체험을 실제 오프라인 앱 문서와 브라우저 내 동작으로 연결 |
 | 2.2 | 2026-11-25 | 실제 영상·분석 결과를 연결한 랜딩 체험, 오류·비교·수치 표시 기준 보강 |

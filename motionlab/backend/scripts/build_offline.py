@@ -24,7 +24,7 @@ WORK = ROOT / "work"
 WEB_OUT = WORK / "offline-web"
 DIST = WORK / "offline-dist"
 CUDA = False
-MODEL_FILES = ["manifest.json", "yolox-tiny.onnx", "rtmpose-m-halpe26.onnx", "plate/plate_tiny.onnx",
+MODEL_FILES = ["manifest.json", "yolox-tiny.onnx", "rtmpose-m-halpe26.onnx", "plate/plate_tiny.onnx", "stgcn/stgcn_tcn_kalman_fold_0.onnx",
                "videopose3d/videopose3d_h36m_243.onnx", "videopose3d/LICENSE", "licenses"]
 
 
