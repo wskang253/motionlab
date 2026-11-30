@@ -49,6 +49,26 @@ def inventory():
     return dlls, licenses, versions
 
 
+def drop_duplicate_copies(target):
+    """Remove _internal/nvidia: PyInstaller's dependency scan copies some NVIDIA DLLs there as well (~1.2 GB).
+
+    The app loads CUDA only from _internal/cuda (gpu_runtime.prepare_cuda), so the folder is removed only when every
+    file in it is a byte-identical copy of a DLL in _internal/cuda; anything else stops the build.
+    """
+    internal = Path(target) / '_internal'
+    extra = internal / 'nvidia'
+    if not extra.is_dir():
+        return 0
+    removed = 0
+    for path in (p for p in extra.rglob('*') if p.is_file()):
+        twin = internal / 'cuda' / path.name
+        if not twin.is_file() or digest(twin) != digest(path):
+            raise RuntimeError(f'Unexpected file in _internal/nvidia: {path.relative_to(internal).as_posix()}')
+        removed += path.stat().st_size
+    shutil.rmtree(extra)
+    return removed
+
+
 def finalize(target, dlls, licenses, versions):
     target = Path(target)
     records = []

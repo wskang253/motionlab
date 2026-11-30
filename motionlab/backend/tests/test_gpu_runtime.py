@@ -77,3 +77,25 @@ def test_bundle_verifier_rejects_corruption_and_path_escape(tmp_path):
             verify(tmp_path)
     finally:
         sys.path.remove(scripts)
+
+
+def test_duplicate_nvidia_copies_removed_only_when_identical(tmp_path):
+    scripts = str(Path(__file__).resolve().parents[1] / 'scripts')
+    sys.path.insert(0, scripts)
+    try:
+        from cuda_bundle import drop_duplicate_copies
+        cuda, extra = tmp_path / '_internal' / 'cuda', tmp_path / '_internal' / 'nvidia' / 'cublas' / 'bin'
+        cuda.mkdir(parents=True)
+        extra.mkdir(parents=True)
+        (cuda / 'cublas64_12.dll').write_bytes(b'same')
+        (extra / 'cublas64_12.dll').write_bytes(b'same')
+        (extra / 'other.dll').write_bytes(b'not bundled')
+        with pytest.raises(RuntimeError):
+            drop_duplicate_copies(tmp_path)
+        assert extra.is_dir()
+        (extra / 'other.dll').unlink()
+        assert drop_duplicate_copies(tmp_path) == 4
+        assert not (tmp_path / '_internal' / 'nvidia').exists() and (cuda / 'cublas64_12.dll').is_file()
+        assert drop_duplicate_copies(tmp_path) == 0
+    finally:
+        sys.path.remove(scripts)

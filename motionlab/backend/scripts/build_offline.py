@@ -108,7 +108,8 @@ def build_exe():
         "6. 서명되지 않은 프로그램이라 Windows가 경고하면 '추가 정보 → 실행'을 누릅니다.\r\n"
         "7. VideoPose3D 모델은 CC BY-NC 4.0(비상업)입니다. 상업적으로 배포하지 마세요.\r\n", encoding="utf-8-sig", newline="")
     if CUDA:
-        from cuda_bundle import finalize
+        from cuda_bundle import drop_duplicate_copies, finalize
+        print(f"CUDA: removed duplicate _internal/nvidia ({drop_duplicate_copies(target) / 1e6:.0f} MB)")
         manifest = finalize(target, dlls, licenses, versions)
         (target / 'CUDA_사용안내.txt').write_text(
             'MotionLab NVIDIA CUDA 포함판 (Windows 64비트)\n\n'

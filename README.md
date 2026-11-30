@@ -11,12 +11,12 @@
 
 ## 내려받아 쓰기
 
-소개·사용법·다운로드: **https://motionlab-pearl.vercel.app**
+다운로드: **[Releases](https://github.com/wskang253/motionlab/releases/latest)** · 소개·사용법: **https://motionlab-pearl.vercel.app**
 
 | 판 | 대상 |
 |---|---|
 | 기본판 (약 326MB) | Windows 10·11 64비트. DirectX 12 GPU가 더 빠르면 GPU, 아니면 CPU로 분석 |
-| NVIDIA CUDA판 (약 3.0GB) | NVIDIA 그래픽카드(RTX 등). 최신 NVIDIA 드라이버 필요. 압축을 푼 뒤 `GPU_확인.cmd`로 GPU 사용 여부 확인. 실제 NVIDIA GPU 실행은 아직 확인 전 |
+| NVIDIA CUDA판 (약 2.1GB) | NVIDIA 그래픽카드(RTX 등). 최신 NVIDIA 드라이버 필요. 압축을 푼 뒤 `GPU_확인.cmd`로 GPU 사용 여부 확인. 실제 NVIDIA GPU 실행은 아직 확인 전 |
 
 ZIP을 **전부 압축 해제**한 뒤 `MotionLabOffline.exe`를 실행하면 브라우저에 http://127.0.0.1:47300 이 열립니다. 기록은 `%LOCALAPPDATA%\MotionLabOffline\data`에 저장됩니다. 서명되지 않은 프로그램이라 Windows 경고가 뜨면 "추가 정보 → 실행"을 누릅니다.
 

@@ -143,7 +143,7 @@ export function LandingPage(){
      <p>SHA-256 <code>{OFFLINE_DOWNLOAD.sha256}</code></p>
      <p>PowerShell에서 <code>Get-FileHash .\{OFFLINE_DOWNLOAD.file}</code>로 비교할 수 있어요.</p>
      <p>NVIDIA CUDA판({OFFLINE_DOWNLOAD_CUDA.build}, ZIP · {CUDA_SIZE})은 RTX 같은 NVIDIA 그래픽카드가 있는 PC용이에요. CUDA·cuDNN이 들어 있어 따로 설치할 필요가 없고, 최신 NVIDIA 드라이버만 있으면 돼요. 압축을 푼 뒤 <b>GPU_확인.cmd</b>로 GPU 사용 여부를 확인하세요. GPU를 쓸 수 없으면 CPU로 분석해요. 개발 PC에 NVIDIA GPU가 없어 실제 GPU 실행은 아직 확인 전이에요. SHA-256 <code>{OFFLINE_DOWNLOAD_CUDA.sha256}</code></p>
-     <p>두 판은 같은 기록 폴더를 써요. 파일 서버가 꺼져 있으면 잠시 뒤 다시 시도해 주세요.</p>
+     <p>두 판은 같은 기록 폴더를 써요. 파일은 GitHub 공개 저장소의 릴리스(v0.1.0)에서 내려받아요.</p>
      <p>VideoPose3D 모델은 CC BY-NC 4.0(비상업 이용) 조건이에요. 상업적으로 배포하지 마세요.</p>
     </details>
    </div></section>
