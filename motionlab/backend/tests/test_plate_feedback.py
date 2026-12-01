@@ -34,8 +34,8 @@ class FakeProvider:
 
 @pytest.fixture(autouse=True)
 def no_key(monkeypatch):
-    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
-    monkeypatch.delenv('PLATE_OPENAI_KEY_FILE', raising=False)
+    for name in ('OPENAI_API_KEY', 'PLATE_OPENAI_KEY_FILE'):
+        monkeypatch.delenv(name, raising=False)
 
 
 def finished(client, sid, goal='comparison'):

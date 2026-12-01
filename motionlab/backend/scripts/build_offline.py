@@ -104,7 +104,8 @@ def build_exe():
         "3. 끝내려면 검은 창을 닫습니다. 창을 닫으면 화면도 멈춥니다.\r\n"
         "4. 기록은 %LOCALAPPDATA%\\MotionLabOffline\\data 에 저장됩니다. 이 폴더를 복사하면 백업됩니다.\r\n"
         "   온라인 사이트(motionlab-pearl.vercel.app)의 계정·기록과는 따로입니다. 영상은 500개까지 보관합니다.\r\n"
-        "5. AI 설명은 인터넷과 OpenAI API 키(환경 변수 OPENAI_API_KEY)가 있을 때만 만들어집니다.\r\n"
+        "5. AI 설명은 인터넷과 OpenAI API 키가 있을 때만 만들어집니다. 결과 화면 AI 설명 버튼 옆 'API 키 입력'에서 넣으면\r\n"
+        "   이 PC의 기록 폴더에 저장됩니다(화면에는 끝 4자리만 표시).\r\n"
         "6. 서명되지 않은 프로그램이라 Windows가 경고하면 '추가 정보 → 실행'을 누릅니다.\r\n"
         "7. VideoPose3D 모델은 CC BY-NC 4.0(비상업)입니다. 상업적으로 배포하지 마세요.\r\n", encoding="utf-8-sig", newline="")
     if CUDA:

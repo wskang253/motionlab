@@ -10,7 +10,7 @@ import threading
 import time
 
 from .payload import build_payload, provider_payload
-from .provider import MODEL, PROMPT_VERSION, OpenAIProvider, ProviderError, make_request
+from .provider import MODEL, PROMPT_VERSION, SAVED_KEY, OpenAIProvider, ProviderError, make_request
 from .validate import template_cards, validate_reply
 from .report import template_report
 
@@ -23,8 +23,8 @@ OWNER_CONCURRENCY = 1  # one owner cannot occupy the whole pool
 RESERVATION_USD = 0.01  # 48KB input + 2200 output: <= $0.0071 at conservative rates.
 MESSAGES = {
     # Shown to every user (offline edition too), so no server/file wording; operators find the key setup in SYS-08.
-    'key_missing': '이 환경에는 AI 설명 기능이 설정되어 있지 않아요. 아래 기본 설명은 그대로 볼 수 있어요.',
-    'authentication': 'API 키 인증에 실패했습니다. 서버의 키 설정을 확인해 주세요.',
+    'key_missing': 'OpenAI API 키가 없어 AI 설명을 만들 수 없어요. "API 키" 버튼에서 키를 넣으면 만들 수 있고, 아래 기본 설명은 그대로 볼 수 있어요.',
+    'authentication': 'API 키 인증에 실패했습니다. "API 키" 버튼에서 키를 확인해 주세요.',
     'access_denied': '현재 API 계정에서 모델 사용이 허용되지 않았습니다.',
     'model_unavailable': '현재 API 계정에서 GPT-6 Luna를 사용할 수 없습니다.',
     'quota': 'API 사용 한도 또는 결제 상태로 요청을 완료하지 못했습니다.',
@@ -61,12 +61,25 @@ def usage_cost(usage):
     return round((incoming * .125 + outgoing * .50) / 1_000_000, 8)
 
 
+def default_provider(data_dir):
+    """OpenAI directly with the key typed into the app (data_dir/.openai-key) or the one set before start."""
+    return OpenAIProvider(saved_key=Path(data_dir) / SAVED_KEY)
+
+
 class FeedbackService:
+    @property
+    def provider(self):
+        return self._provider or default_provider(self.root.parent)
+
+    @provider.setter
+    def provider(self, value):
+        self._provider = value
+
     def __init__(self, root, provider=None, monthly_budget=1.0):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.db = self.root / 'feedback.sqlite3'
-        self.provider = provider or OpenAIProvider()
+        self._provider = provider  # None: choose per request, so a key saved in the app works without a restart
         self.budget = float(monthly_budget)
         if not math.isfinite(self.budget) or self.budget < 0:
             raise ValueError('invalid feedback budget')

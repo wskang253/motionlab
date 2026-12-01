@@ -1,6 +1,6 @@
 # 데이터 모델과 API
 
-- 문서 ID: SYS-07 · 버전: 2.5 · 최종 수정: 2026-11-30 · 작성: MotionLab 팀
+- 문서 ID: SYS-07 · 버전: 2.6 · 최종 수정: 2026-12-01 · 작성: MotionLab 팀
 - 목적: 저장 구조·요청 경로·응답 필드·소유권 요약.
 - 관련 문서: [문서 안내](00_문서_안내_및_변경_절차.md), [수치·계산식](11_수치와_지표_계산식.md)
 
@@ -147,10 +147,11 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 | GET /api/sessions/{id}/plate-report | 소유자 전용. 저장 결과+연결 기준(같은 종목·원판 결과)에서 report{has_ref,sentences,findings{cards,extra,outliers,per_rep_angles},angle_judgments[5포지션][knee,hip,trunk],kpi,v_loss,summary,user/ref{skeleton_source,geo,set_median,reps,pose3d{basis(3×3 팀원 body_basis),anchor[x,z],upright}}} 계산. 원판 결과 없으면 404 |
 | POST /api/{sessions 또는 references}/{id}/plate-options | PlateOptions 본문. completed/failed/cancelled이고 원판 업로드인 기록만 queued로 재분석(운동자 선택 유지). 그 외 409, 원판 아님 400 |
 | GET /api/sessions/{id}/plate-feedback?goal= | 소유자 전용. goal=comparison/consistency/tempo. 상태(ready/running/completed/fallback)·기본 또는 저장 설명·계산 지표·한계·사용량. 생성 요청 없음 |
+| GET/PUT/DELETE /api/ai-key | AI 설명용 OpenAI API 키. GET {source: app(앱에서 입력)·file·env·null, saved, hint(끝 4자리), editable(오프라인판만 true)}. PUT {key}(형식 검사: 공백 없는 20~4096자, 다른 필드 422, 형식 오류 400)로 저장, DELETE로 삭제; 둘 다 오프라인판 전용(그 밖 404). 키는 {data}/.openai-key에만 저장하고 어떤 응답에도 원문을 넣지 않음. 우선순위 앱 입력 → 실행 전 설정, 요청마다 다시 확인 |
 | POST /api/sessions/{id}/plate-feedback {goal} | 생성 요청. 저장본 있으면 재사용. 키 없음·예산·소유자 하루 5회·시도 3회·30초 대기·동시 생성 제한(전체 4건 busy, 소유자당 1건 owner_busy) 시 code로 응답. 반복 1회이고 차이 카드가 없으면 too_little(생성 안 함) |
 | 응답·저장 세부 | report.omitted_findings(템포 목적에서 뺀 자세 카드 수). 공급자 입력 facts에 directions·direction_words(허용 방향). 검사 탈락 사유 direction·new_observation·prescription 추가. 모델에 닿지 않은 실패(HTTP 오류 응답·연결 불가·키 없음)는 feedback_spend 예약을 0으로 환불, 시간 초과는 유지. 캐시 키 VERSION motionlab-2·프롬프트 plate-synthesis-4: 이전에 저장된 AI 설명은 기본 설명으로 보이고 다시 생성 가능(삭제하지 않음) |
 | 저장 | {data}/feedback/feedback.sqlite3: feedback(key,session,state), feedback_spend(월 예약·실사용 추정), feedback_owner(owner,day,count). 기록 삭제 시 feedback 행 삭제, 지출 행 유지 |
-| 외부 전송 | OpenAI Responses(gpt-6-luna, store:false). 종목·반복 지표·카드 문장·원판 지름·바 무게. 영상·파일명·기록 이름·계정 미전송. 키·신체 길이(허벅지·종아리·몸통 추정)는 규칙 1.5.0 이후 결과에서 키를 입력했고 3D가 있으며 키 확인 경고가 없을 때만 전송, 그 밖에는 미전송. 키는 OPENAI_API_KEY 또는 PLATE_OPENAI_KEY_FILE(서버 전용) |
+| 외부 전송 | OpenAI Responses(gpt-6-luna, store:false). 종목·반복 지표·카드 문장·원판 지름·바 무게. 영상·파일명·기록 이름·계정 미전송. 키·신체 길이(허벅지·종아리·몸통 추정)는 규칙 1.5.0 이후 결과에서 키를 입력했고 3D가 있으며 키 확인 경고가 없을 때만 전송, 그 밖에는 미전송. 키는 앱에서 입력한 키({data}/.openai-key) 또는 OPENAI_API_KEY·PLATE_OPENAI_KEY_FILE |
 
 ## 8. 계정 보안 API (호스팅 서버 전용, 오프라인판 404)
 
@@ -206,6 +207,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 2.6 | 2026-12-01 | GET/PUT/DELETE /api/ai-key(앱에서 입력한 API 키) |
 | 2.5 | 2026-11-30 | 업로드 변환 도구: ffmpeg 또는 PyAV. analysis.count_model·반복 source=stgcn |
 | 2.4 | 2026-11-29 | count_paths·repetitions[].source·count_review.joint_added, 관절 cycle-1.3.0, AI 설명 신체 길이 전송 조건 |
 | 2.3 | 2026-11-26 | 기능 소개·체험을 실제 오프라인 앱 문서와 브라우저 내 동작으로 연결 |

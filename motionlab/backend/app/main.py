@@ -29,7 +29,7 @@ from .inference import env_int
 from .version import APP_VERSION
 from .media import (MAX_DURATION_SECONDS, MAX_FRAME_PIXELS, MAX_RAW_UPLOAD_BYTES, MAX_UPLOAD_BYTES, MIME_TYPES, RAW_TYPES,
                     convert_video, needs_conversion, require_converter, stream_video, validate_video)
-from .schemas import FeedbackGoal, PlateOptions, Exercise, FrameRequest, InputType, Reference, ReferenceLink, Session, TargetChoice, TicketRequest, UploadTicketRequest
+from .schemas import ApiKeyBody, FeedbackGoal, PlateOptions, Exercise, FrameRequest, InputType, Reference, ReferenceLink, Session, TargetChoice, TicketRequest, UploadTicketRequest
 from .storage import Conflict, Storage, public_user
 from .tickets import Tickets
 from .workouts import clean_entry, compute_stats, date_range, demo_entries, seoul_today
@@ -520,6 +520,41 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
         bundle, revision, _ = await asyncio.to_thread(plate_pair, session_id, request.state.owner, "feedback")
         return JSONResponse(await asyncio.to_thread(app.state.feedback.submit, session_id, bundle, revision, body.goal,
                                                     request.state.owner), headers={"Cache-Control": "no-store"})
+
+    # AI 설명 API key (2026-12-01): the offline app lets the user type an OpenAI key next to the AI button. It is stored in
+    # the PC's data folder (<data>/.openai-key, not the program or source folder), used before OPENAI_API_KEY /
+    # PLATE_OPENAI_KEY_FILE, and never returned: the screens only see where it comes from and its
+    # last four characters. Saving/removing is offline-only (a shared server must not take a visitor's key).
+    from .plate_vendor.llm_feedback.provider import SAVED_KEY, delete_key, key_hint, key_source, load_key, save_key
+    saved_key_path = store.root / SAVED_KEY
+
+    def key_status():
+        source = key_source(saved_key_path)
+        return {"source": source, "saved": source == "app", "hint": key_hint(load_key(saved_key_path)) if source else None,
+                "editable": bool(getattr(app.state, "offline", False))}
+
+    def require_offline_key_edit():
+        if not getattr(app.state, "offline", False):
+            raise HTTPException(404, "API 키 입력은 이 PC에서 실행하는 오프라인판에서만 쓸 수 있어요.")
+
+    @app.get("/api/ai-key")
+    async def ai_key_status():
+        return JSONResponse(await asyncio.to_thread(key_status), headers={"Cache-Control": "no-store"})
+
+    @app.put("/api/ai-key")
+    async def ai_key_save(body: ApiKeyBody):
+        require_offline_key_edit()
+        try:
+            await asyncio.to_thread(save_key, saved_key_path, body.key)
+        except ValueError:
+            raise HTTPException(400, "API 키 형식이 아니에요. 공백 없이 20자 이상인 OpenAI API 키를 붙여 넣어 주세요.") from None
+        return JSONResponse(await asyncio.to_thread(key_status), headers={"Cache-Control": "no-store"})
+
+    @app.delete("/api/ai-key")
+    async def ai_key_delete():
+        require_offline_key_edit()
+        await asyncio.to_thread(delete_key, saved_key_path)
+        return JSONResponse(await asyncio.to_thread(key_status), headers={"Cache-Control": "no-store"})
 
     async def change_plate_options(record_id: str, body: PlateOptions, request: Request, kind: str):
         row = require_record(record_id, request.state.owner, kind)

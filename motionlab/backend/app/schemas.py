@@ -66,6 +66,12 @@ class FeedbackGoal(BaseModel):
     goal: Literal["comparison", "consistency", "tempo"] = "comparison"
 
 
+class ApiKeyBody(BaseModel):
+    """OpenAI API key typed into the offline app (stored only in the PC's data folder, never echoed)."""
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(min_length=1, max_length=4096)
+
+
 class ReferenceLink(BaseModel):
     reference_id: str | None = Field(default=None, min_length=1, max_length=64)
 

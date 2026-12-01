@@ -39,26 +39,82 @@ class ProviderError(Exception):
         super().__init__(code)
 
 
-def load_key():
-    """Return a secret only to the HTTP adapter. Never put it into exception text."""
-    path = os.environ.get('PLATE_OPENAI_KEY_FILE')
-    if path:
-        try:
-            p = Path(path)
-            if p.stat().st_size > 8192:
-                return None
-            text = p.read_text(encoding='utf-8-sig').strip()
-        except (OSError, UnicodeError):
-            return None
-    else:
-        text = os.environ.get('OPENAI_API_KEY', '').strip()
+SAVED_KEY = '.openai-key'  # the key typed into the app (offline edition), in the PC's data folder next to the records
+
+
+def clean_key(text):
+    """The key text as the HTTP adapter sends it, or None when it cannot be a key. Never echo it anywhere."""
     # Credentials are opaque: do not reject a future valid key prefix locally.
-    text = re.sub(r'^OPENAI_API_KEY\s*=\s*', '', text).strip()
+    text = re.sub(r'^OPENAI_API_KEY\s*=\s*', '', (text or '').strip()).strip()
     if len(text) >= 2 and text[0] in ('"', "'") and text[-1] == text[0]:
         text = text[1:-1]
     if not 20 <= len(text) <= 4096 or not text.isascii() or any(c.isspace() or ord(c) < 33 for c in text):
         return None
     return text
+
+
+def _read(path):
+    try:
+        p = Path(path)
+        if p.stat().st_size > 8192:
+            return None
+        return p.read_text(encoding='utf-8-sig').strip()
+    except (OSError, UnicodeError):
+        return None
+
+
+def key_source(saved=None):
+    """Where the key comes from: 'app' (typed into the app) first, then the PLATE_OPENAI_KEY_FILE file or
+    OPENAI_API_KEY set before start ('file' / 'env'), else None."""
+    if saved is not None and clean_key(_read(saved)):
+        return 'app'
+    path = os.environ.get('PLATE_OPENAI_KEY_FILE')
+    if path:
+        return 'file' if clean_key(_read(path)) else None
+    return 'env' if clean_key(os.environ.get('OPENAI_API_KEY', '')) else None
+
+
+def load_key(saved=None):
+    """Return a secret only to the HTTP adapter. Never put it into exception text."""
+    source = key_source(saved)
+    if source == 'app':
+        return clean_key(_read(saved))
+    if source == 'file':
+        return clean_key(_read(os.environ['PLATE_OPENAI_KEY_FILE']))
+    if source == 'env':
+        return clean_key(os.environ.get('OPENAI_API_KEY', ''))
+    return None
+
+
+def save_key(path, text):
+    """Store a key typed into the app (atomically, owner-only where the OS allows). ValueError when it is not a key."""
+    key = clean_key(text)
+    if not key:
+        raise ValueError('key_invalid')
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + '.tmp')
+    with open(temp, 'w', encoding='utf-8', newline='') as handle:
+        handle.write(key)
+    try:
+        os.chmod(temp, 0o600)
+    except OSError:
+        pass
+    os.replace(temp, path)
+    return key
+
+
+def delete_key(path):
+    try:
+        Path(path).unlink()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def key_hint(key):
+    """Last four characters only, for "저장된 키 …abcd"."""
+    return '…' + key[-4:] if key else None
 
 
 BODY_RULE = '신체 정보 body는 이번 종합 설명에서 사용하지 마세요.'
@@ -93,7 +149,8 @@ def response_schema(payload):
 
 
 def make_request(payload):
-    body = {'model': MODEL, 'store': False, 'reasoning': {'effort': 'none'},
+    # The cost reservation uses Standard rates; never inherit a project's Fast tier.
+    body = {'model': MODEL, 'service_tier': 'default', 'store': False, 'reasoning': {'effort': 'none'},
             'max_output_tokens': MAX_OUTPUT, 'instructions': instructions(payload),
             'input': json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(',', ':')),
             'text': {'format': {'type': 'json_schema', 'name': 'plate_feedback',
@@ -110,11 +167,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class OpenAIProvider:
+    def __init__(self, saved_key=None):
+        self.saved_key = Path(saved_key) if saved_key else None  # data-folder file of the key typed into the app
+
     def configured(self):
-        return bool(load_key())
+        return bool(load_key(self.saved_key))
 
     def generate(self, payload):
-        key = load_key()
+        key = load_key(self.saved_key)
         if not key:
             raise ProviderError('key_missing', billed=False)
         request = urllib.request.Request('https://api.openai.com/v1/responses', data=make_request(payload),

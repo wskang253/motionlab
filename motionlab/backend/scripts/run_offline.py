@@ -6,7 +6,8 @@
   the API, the webcam WebSocket and the videos. No internet, Vercel or Azure needed.
 * Data (accounts, videos, results, records): %LOCALAPPDATA%\\MotionLabOffline\\data unless --data is given.
   Nothing is shared with the online site; back up that folder to keep the records.
-* AI 설명 (GPT) needs internet and a key: only if OPENAI_API_KEY or PLATE_OPENAI_KEY_FILE is set before starting.
+* AI 설명 (GPT) needs internet and an OpenAI key: typed into the app ("API 키" next to the AI button, saved in the data
+  folder) or OPENAI_API_KEY / PLATE_OPENAI_KEY_FILE set before starting.
 * Starting it again while it runs only opens the browser.
 """
 import argparse

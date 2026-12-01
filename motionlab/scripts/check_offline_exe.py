@@ -79,7 +79,21 @@ try:
           json.dumps({k: user.get(k) for k in ("username", "display_name", "name")}, ensure_ascii=False))
     check("host guard", request("/api/health", headers={"Host": f"evil.example:{port}"})[0] == 403)
     check("cross-site guard", request("/api/sessions/upload", method="POST", body=b"", headers={"Origin": "http://evil.example"})[0] == 403)
-    texts = {"카메라 장치": False, "자동 (방향 기준)": False, "에서만 따라갔어요": False, "관절 움직임으로 센 횟수를 기록했어요": False}
+    # AI 설명 API key typed into the app (2026-12-01): saved in the data folder, only the last 4 characters come back.
+    fake = "exe-check-placeholder-value-ABCD"  # not a real key (no provider prefix)
+    json_headers = {"Content-Type": "application/json"}
+    first = json.loads(request("/api/ai-key")[1])
+    saved_status, saved_raw = request("/api/ai-key", method="PUT", body=json.dumps({"key": fake}).encode(), headers=json_headers)
+    saved = json.loads(saved_raw)
+    key_file = data / ".openai-key"
+    stored = key_file.is_file() and key_file.read_text(encoding="utf-8") == fake
+    gone = json.loads(request("/api/ai-key", method="DELETE")[1])
+    check("api key input", first.get("editable") is True and saved_status == 200 and saved.get("source") == "app"
+          and saved.get("hint") == "…ABCD" and fake not in saved_raw.decode("utf-8") and stored
+          and not key_file.exists() and gone.get("saved") is False,
+          json.dumps({"first": first, "saved": saved, "after_delete": gone}, ensure_ascii=False))
+    texts = {"카메라 장치": False, "자동 (방향 기준)": False, "에서만 따라갔어요": False, "관절 움직임으로 센 횟수를 기록했어요": False,
+             "API 키 입력": False}
     for script in (folder / "web" / "_next").rglob("*.js"):
         content = script.read_text(encoding="utf-8", errors="ignore")
         for text in texts:
