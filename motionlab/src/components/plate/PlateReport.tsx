@@ -5,7 +5,7 @@
  * static sections in PlatePanels/PlateParts (memoised, so the playback clock re-renders only the stage).
  * Layout: video + charts on the left, a sticky rail (settings, numbered findings, AI explanation) on the right with a
  * draggable splitter (PlateSplitLayout), so explanations can be read while the video plays. */
-import {memo,useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {memo,useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {Pause,Play} from 'lucide-react';
 import {api,holdMediaUrl,upload,type HeldUrl} from '../../lib/client';
 import {nearestFrame,type Analysis,type Session,type Reference} from '../../lib/types';
@@ -38,6 +38,8 @@ const revealInRail=(no:number)=>{const el=document.getElementById(`plate-fc${no}
  const a=el.getBoundingClientRect(),b=rail.getBoundingClientRect();if(a.top>=b.top&&a.bottom<=b.bottom)return;rail.scrollTo({top:rail.scrollTop+a.top-b.top-12,behavior:motion()});};
 const SETTINGS_KEY='motionlab.plate.settingsOpen';
 
+/** Video box sized to the video: as wide as the column allows, but never taller than --plate-vh (no black side bars). */
+const vboxStyle=(w:number,h:number):CSSProperties=>({aspectRatio:`${w}/${h}`,maxWidth:`calc(var(--plate-vh) * ${w} / ${h})`});
 export function PlateReport({session,analysis,videoUrl,initialReferenceId,onReanalyzed}:{session:Session;analysis:Analysis;videoUrl:string;initialReferenceId:string|null;onReanalyzed?:(s:Session)=>void}){
  const plate=analysis.plate!,reps=plate.repetitions,exercise=session.exercise,labels=positionLabels(exercise);
  // Pairing and server data
@@ -114,11 +116,11 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
  const phase=phaseAt(reps,time,exercise),refPhase=other?phaseAt(other.repetitions,refTime,exercise):'rest';
 
  const stage=<section className="panel plate-stage" id="plate-stage">
-  <div className={`plate-sgrid ${linked?.analysis?'paired':''}`}>
-   <div className="plate-vbox" style={{aspectRatio:`${plate.width}/${plate.height}`}}><video ref={setMine} src={ownHeld.current?.url} playsInline muted preload="auto" onClick={()=>void playback.toggle()} onError={e=>{if(e.currentTarget.error?.code===4)setUnplayable(true);}}/>{unplayable&&<p className="plate-unplayable" role="alert">{UNPLAYABLE}</p>}{skeleton&&<PoseCanvas frame={frame} frames={analysis.frames} video={mine} angles={angles} exercise={exercise} trail={wrist?analysis.repetitions:null}/>}{path&&<PlateOverlay plate={plate} time={time} who="user"/>}
+  <div className={`plate-sgrid ${linked?.analysis?'paired':''}`} style={linked?.analysis?{gridTemplateColumns:`minmax(0,${plate.width/plate.height}fr) minmax(0,${other?other.width/other.height:plate.width/plate.height}fr)`}:undefined}>
+   <div className="plate-vbox" style={vboxStyle(plate.width,plate.height)}><video ref={setMine} src={ownHeld.current?.url} playsInline muted preload="auto" onClick={()=>void playback.toggle()} onError={e=>{if(e.currentTarget.error?.code===4)setUnplayable(true);}}/>{unplayable&&<p className="plate-unplayable" role="alert">{UNPLAYABLE}</p>}{skeleton&&<PoseCanvas frame={frame} frames={analysis.frames} video={mine} angles={angles} exercise={exercise} trail={wrist?analysis.repetitions:null}/>}{path&&<PlateOverlay plate={plate} time={time} who="user"/>}
     <span className="plate-chip tl"><b/>내 영상</span><span className="plate-cnt tr">{reps.filter(r=>r.back<=time).length}<small>/ {reps.length}회</small></span>
     <span className="plate-bl"><span>원판 이동</span><strong>{fmt(plateAt(plate,time)?.depth_cm)}</strong><small>cm</small></span><span className="plate-phase br"><b style={{background:PHASE_VAR[phase]}}/>{phaseName(phase,exercise)}</span></div>
-   {linked?.analysis&&<div className="plate-vbox refv" style={{aspectRatio:other?`${other.width}/${other.height}`:`${plate.width}/${plate.height}`}}><video ref={setRefVideo} src={linked.video_url} playsInline muted preload="auto" onLoadedMetadata={e=>{const v=e.currentTarget;v.currentTime=target(time);v.playbackRate=playback.speed;if(playback.playing)void v.play().catch(()=>{});}} onError={()=>{if(Date.now()-mediaRetry.current>10000){mediaRetry.current=Date.now();setRefresh(n=>n+1);}else setError('기준 영상을 재생하지 못했어요. 잠시 후 다시 선택해 주세요.');}}/>{skeleton&&<PoseCanvas frame={refFrame} frames={linked.analysis.frames} video={refVideo} angles={angles} exercise={exercise} trail={wrist?linked.analysis.repetitions:null}/>}{path&&other&&<PlateOverlay plate={other} time={refTime} who="ref"/>}
+   {linked?.analysis&&<div className="plate-vbox refv" style={other?vboxStyle(other.width,other.height):vboxStyle(plate.width,plate.height)}><video ref={setRefVideo} src={linked.video_url} playsInline muted preload="auto" onLoadedMetadata={e=>{const v=e.currentTarget;v.currentTime=target(time);v.playbackRate=playback.speed;if(playback.playing)void v.play().catch(()=>{});}} onError={()=>{if(Date.now()-mediaRetry.current>10000){mediaRetry.current=Date.now();setRefresh(n=>n+1);}else setError('기준 영상을 재생하지 못했어요. 잠시 후 다시 선택해 주세요.');}}/>{skeleton&&<PoseCanvas frame={refFrame} frames={linked.analysis.frames} video={refVideo} angles={angles} exercise={exercise} trail={wrist?linked.analysis.repetitions:null}/>}{path&&other&&<PlateOverlay plate={other} time={refTime} who="ref"/>}
     <span className="plate-chip tl ref"><b/>기준 영상</span>{refRep&&<span className="plate-cnt tr"><small>기준</small> {refRep.n}회차</span>}
     {other&&<><span className="plate-bl"><span>원판 이동</span><strong>{fmt(plateAt(other,refTime)?.depth_cm)}</strong><small>cm</small></span><span className="plate-phase br"><b style={{background:PHASE_VAR[refPhase]}}/>{phaseName(refPhase,exercise)}</span></>}</div>}
   </div>
