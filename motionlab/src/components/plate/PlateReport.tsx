@@ -17,6 +17,7 @@ import {bodyScale,orientedWristTrails} from '../../lib/plate3d';
 /** MEDIA_ERR_SRC_NOT_SUPPORTED: e.g. an MPEG-4 Part 2 (mp4v) file stored before the offline edition converted such uploads (2026-11-30). */
 const UNPLAYABLE='이 영상은 브라우저가 재생할 수 없는 형식(예: MPEG-4 Part 2)이라 화면이 검게 보여요. 분석 결과는 그대로 볼 수 있고, 영상을 다시 올리면 재생 가능한 MP4로 바꿔 저장해요.';
 import {PlateMannequin3D} from './PlateMannequin3D';
+import {PlateHeightBox} from './PlateHeightBox';
 import {PlateSplitLayout} from './PlateSplitLayout';
 import {PoseControls} from '../result/PoseControls';
 import {JointMetrics} from '../result/JointMetrics';
@@ -125,10 +126,10 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
     {other&&<><span className="plate-bl"><span>원판 이동</span><strong>{fmt(plateAt(other,refTime)?.depth_cm)}</strong><small>cm</small></span><span className="plate-phase br"><b style={{background:PHASE_VAR[refPhase]}}/>{phaseName(refPhase,exercise)}</span></>}</div>}
   </div>
   {show3d&&<div className="plate-three">
-   <div className="plate-3d-grid"><PlateMannequin3D exercise={exercise} mode={poseMode} onMode={setPoseMode} view={view} viewNonce={viewNonce} onView={chooseView} rotation={rotation} onRotate={setRotation} guides={guides}
+   <PlateHeightBox className="plate-3d-grid"><PlateMannequin3D exercise={exercise} mode={poseMode} onMode={setPoseMode} view={view} viewNonce={viewNonce} onView={chooseView} rotation={rotation} onRotate={setRotation} guides={guides}
     subtitle={usable?.user.skeleton_source==='2d'?'3D 좌표 없음 · 각도는 2D':usable?.user.pose3d?.upright?'서 있는 자세로 수직축 맞춤 · 몸 크기 맞춤':'카메라 축 기준 · 몸 크기 맞춤'}
     mine={{points:frame?.keypoints3d,frame:usable?.user.pose3d,scale:myScale,plateMm:plate.options.plate_mm,trail:wrist?orientedWristTrails(analysis.frames,analysis.repetitions,time,usable?.user.pose3d,myScale):undefined}}
-    other={linked?.analysis?{points:refFrame?.keypoints3d,frame:usable?.ref?.pose3d,scale:refScale,plateMm:other?.options.plate_mm}:null}/></div>
+    other={linked?.analysis?{points:refFrame?.keypoints3d,frame:usable?.ref?.pose3d,scale:refScale,plateMm:other?.options.plate_mm}:null}/></PlateHeightBox>
    <p className="plate-note">{linked?.analysis?'흰 모형: 내 자세 · 파란 모형: 기준 자세. ':''}3D 모형의 바벨은 두 손목 사이에 그린 표시이며 원판 추적 위치가 아닙니다. 영상마다 3D 크기가 달라(세로 영상은 더 크게 나옴) 두 모형을 같은 몸 길이로 맞춰 그립니다. 3D 자세와 각도는 표시용 추정값이며 실측 공간 좌표가 아닙니다.{!frame?.keypoints3d?.length&&' 이 순간의 3D 좌표가 없습니다.'}</p></div>}
   <PlateTimeline plate={plate} exercise={exercise} duration={analysis.duration_seconds} time={time} cards={usable?.findings.cards??[]} outliers={usable?.findings.outliers??[]} onSeek={t=>{actions.current.pause();playback.seek(t);}} onStep={d=>{actions.current.pause();playback.step(d);}} onFinding={onGo} onMark={(n,t,card)=>{actions.current.pause();setSelected(n-1);playback.seek(t);if(card)flashCard(card);}}/>
   <div className="plate-ctrl">
