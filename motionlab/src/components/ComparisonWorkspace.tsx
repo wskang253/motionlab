@@ -9,7 +9,7 @@ import {api,holdMediaUrl,upload,type HeldUrl} from '../lib/client';
 import {repetitionTime,startOffset,syncTime} from '../lib/comparison';
 import {PRIMARY} from '../lib/dtw';
 import {useTheme,useThemeTokens} from '../lib/theme';
-import {nearestFrame,statusName,type Analysis,type PersonSelection,type Reference,type Repetition,type Session} from '../lib/types';
+import {decidedExercise,nearestFrame,statusName,type Analysis,type PersonSelection,type Reference,type Repetition,type Session} from '../lib/types';
 import {PersonPicker} from './PersonPicker';
 import {AngleCurves} from './compare/AngleCurves';
 import {Pose3D,type PoseView} from './Pose3D';
@@ -40,7 +40,7 @@ const aspectOf=(el:HTMLVideoElement|null)=>el?.videoWidth&&el.videoHeight?el.vid
 const knownAspect=(el:HTMLVideoElement|null)=>el?.videoWidth&&el.videoHeight?el.videoWidth/el.videoHeight:null;
 const seekTarget=(el:HTMLVideoElement,time:number)=>Math.min(time,Math.max(0,(el.duration||0)-.02));
 export function ComparisonWorkspace({session,analysis,videoUrl,initialReferenceId,initialReferenceKind=null,targetMode='all',comparisonLabels}:{session:Session;analysis:Analysis|null;videoUrl:string;initialReferenceId:string|null;initialReferenceKind?:LinkedKind|null;targetMode?:'all'|'session'|'reference';comparisonLabels?:{mine:string;other:string}}){
- const exercise=session.exercise,primary=PRIMARY[session.exercise]??'knee';
+ const exercise=decidedExercise(session.exercise),primary=PRIMARY[exercise]??'knee';
  const [referenceId,setReferenceId]=useState<string|null>(initialReferenceId),[references,setReferences]=useState<Reference[]>([]),[sessions,setSessions]=useState<Session[]>([]),[offline,setOffline]=useState(false),[expert,setExpert]=useState<Linked|null>(null),[reload,setReload]=useState(0),[listReload,setListReload]=useState(0);
  const [poseGuides,setPoseGuides]=useState(DEFAULT_GUIDES),[wrist,setWrist]=useState(false),[overlayDimension,setOverlayDimension]=useState<'2d'|'3d'>('2d');
  const [pick,setPick]=useState<{id:string;selection:PersonSelection|null;video_url:string;error?:string}|null>(null);

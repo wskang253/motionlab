@@ -2,7 +2,7 @@
 import {HelpLink} from '../ui/HelpLink';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import {ArrowUpRight,GitCompare} from 'lucide-react';
-import {EXERCISES,exerciseName,formatDateTime,type Exercise,type Session} from '../../lib/types';
+import {EXERCISES,decidedExercise,exerciseName,formatDateTime,type Exercise,type Session} from '../../lib/types';
 import {comparableSessions,linkSessionReference} from '../../lib/workouts';
 const label=(s:Session)=>`${formatDateTime(s.created_at)} · ${s.title||'제목 없음'}${s.rep_count!=null?` · ${s.rep_count}회`:''}`;
 type Props={sessions:Session[];loading:boolean;
@@ -19,7 +19,7 @@ export function ComparePicker({sessions,loading,seed,onOpen,onNavigate}:Props){
  useEffect(()=>{if(picked||!done.length)return;setPicked(true);setExercise(EXERCISES.map(x=>x.id).sort((x,y)=>(counts[y]??0)-(counts[x]??0))[0]);},[done,counts,picked]);
  // Apply each seed once (sessions are re-polled; that must not reset the user's B choice).
  const applied=useRef(0);
- useEffect(()=>{if(!seed||applied.current===seed.n)return;const s=sessions.find(x=>x.id===seed.id);if(!s)return;applied.current=seed.n;setPicked(true);setExercise(s.exercise);setA(s.id);setB('');setError('');},[seed,sessions]);
+ useEffect(()=>{if(!seed||applied.current===seed.n)return;const s=sessions.find(x=>x.id===seed.id);if(!s)return;applied.current=seed.n;setPicked(true);setExercise(decidedExercise(s.exercise));setA(s.id);setB('');setError('');},[seed,sessions]);
  // Selections that no longer fit the chosen exercise read as empty.
  const pool=done.filter(s=>s.exercise===exercise),aSession=pool.find(s=>s.id===a)??null,targets=comparableSessions(pool,aSession),selA=aSession?a:'',selB=targets.some(s=>s.id===b)?b:'';
  async function open(){

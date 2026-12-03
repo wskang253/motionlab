@@ -27,6 +27,67 @@ class AnalysisCancelled(RuntimeError):
     pass
 
 
+# 종목 자동 인식: the team ST-GCN/TCN action head over the first DETECT_SECONDS after the exerciser is first seen.
+# On the team's cached keypoints (15 fps, the app's window normalization) the first 10 s pick the exercise in 69/72 test and
+# 361/391 development videos; the misses are mostly deadlift or bench press taken for squat (work/stgcn_eval, 2026-12-03).
+DETECT_SECONDS, DETECT_SCAN_LIMIT, DETECT_MIN_FRAMES, DETECT_UNSURE = 10.0, 40.0, 15, 0.6
+
+
+def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lambda *_: None,
+                    is_cancelled: Callable[[], bool] = lambda: False, *, engine=None, target: dict | None = None) -> dict:
+    """Guess the exercise of an upload from its first seconds. Returns {exercise, probabilities, confident, seconds, frames,
+    model}; raises ValueError when too few frames show the person (the user then picks the exercise)."""
+    if not stgcn.available():
+        raise ValueError("종목 자동 인식 모델이 없어 종목을 알아낼 수 없습니다. 종목을 직접 골라 다시 분석해 주세요.")
+    engine = engine or get_engine()
+    if not engine.ensure_loaded():
+        raise ModelUnavailable(engine.status())
+    capture = cv2.VideoCapture(str(path))
+    try:
+        if not capture.isOpened():
+            raise ValueError("영상을 열 수 없습니다. MP4(H.264) 또는 WebM으로 다시 시도해 주세요.")
+        fps = float(capture.get(cv2.CAP_PROP_FPS))
+        width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        if not math.isfinite(fps) or fps <= 0 or fps > 240 or width <= 0 or height <= 0:
+            raise ValueError("영상 프레임레이트 또는 크기를 확인할 수 없습니다.")
+        kalman, model = KalmanPoints(), stgcn.StgcnCounter(stgcn.CLASSES[0], width / height)  # the action head ignores the head
+        tracker = PersonTracker(DETECT_EVERY)
+        if target:
+            tracker.seed(np.asarray(target["box"], dtype=np.float64) * np.array([width, height, width, height]))
+        stride, frame_index, first, seen, timestamp = max(1, round(fps / ANALYSIS_FPS)), 0, None, 0, 0.
+        on_progress(1, "종목을 자동으로 확인하고 있습니다.")
+        while capture.grab():
+            if is_cancelled():
+                raise AnalysisCancelled("사용자가 분석을 취소했습니다.")
+            if frame_index % stride:
+                frame_index += 1
+                continue
+            ok, image = capture.retrieve()
+            if not ok or image.shape[0] * image.shape[1] > MAX_PIXELS:
+                break
+            timestamp = frame_index / fps
+            frame_index += 1
+            pose = engine.estimate(image, tracker)
+            if pose.keypoints is not None:
+                first = timestamp if first is None else first
+                seen += 1
+                model.update(kalman.update(pose.keypoints, timestamp), timestamp)
+            else:
+                kalman.reset()
+                model.update(None, timestamp)
+            if (first is not None and timestamp - first >= DETECT_SECONDS) or timestamp >= DETECT_SCAN_LIMIT:
+                break
+        if seen < DETECT_MIN_FRAMES or not model._windows:
+            raise ValueError("영상 앞부분에서 운동자를 충분히 찾지 못해 종목을 자동으로 알아내지 못했습니다. 종목을 직접 골라 다시 분석해 주세요.")
+        probabilities = model.action()
+        exercise = max(probabilities, key=probabilities.get)
+        return {"exercise": exercise, "probabilities": probabilities, "confident": probabilities[exercise] >= DETECT_UNSURE,
+                "seconds": round(timestamp - (first or 0.), 2), "frames": seen, "model": stgcn.VERSION}
+    finally:
+        capture.release()
+
+
 def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str], None] = lambda *_: None,
                   is_cancelled: Callable[[], bool] = lambda: False, *, engine=None, track: bool = True,
                   detect_every: int | None = None, with_3d: bool = True, target: dict | None = None) -> dict:

@@ -1,6 +1,6 @@
 # 데이터 모델과 API
 
-- 문서 ID: SYS-07 · 버전: 2.6 · 최종 수정: 2026-12-01 · 작성: MotionLab 팀
+- 문서 ID: SYS-07 · 버전: 2.7 · 최종 수정: 2026-12-03 · 작성: MotionLab 팀
 - 목적: 저장 구조·요청 경로·응답 필드·소유권 요약.
 - 관련 문서: [문서 안내](00_문서_안내_및_변경_절차.md), [수치·계산식](11_수치와_지표_계산식.md)
 
@@ -31,7 +31,7 @@
 | accounts | id, owner_id(unique), username(unique), display_name, password_hash |
 | owner_tokens | token_hash, owner_id, created_at, last_used_at. 토큰 원문 저장 안 함 |
 | owner_aliases | 이전 익명ID→병합된 owner, 생성 시각 |
-| sessions | id, owner_id, kind(session/reference), exercise, status, generation, 영상/결과 경로, request_key, 선택 인물, plate_options(JSON, nullable), pending_conversion(0/1), analyzer(폐기된 도우미 기록용) |
+| sessions | id, owner_id, kind(session/reference), exercise(squat·bench_press·deadlift, 자동 인식 대기 중에는 auto), exercise_detection(JSON, nullable: 자동 인식 결과), status, generation, 영상/결과 경로, request_key, 선택 인물, plate_options(JSON, nullable), pending_conversion(0/1), analyzer(폐기된 도우미 기록용) |
 | session_references | session_id→reference_id. 기준 영상 또는 같은 소유자 세션 연결 |
 | workout_entries | 날짜, 종목, sets, reps(세트당), weight_kg, duration_minutes, rpe, memo, session_id, source, metrics |
 | training_documents | (owner_id,kind,id) 복합키; routine/draft/complete JSON·갱신시각 |
@@ -46,7 +46,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 객체 | 필드·의미 |
 |---|---|
-| Session | id/title/exercise/input_type/status/progress/stage/created_at/duration_seconds/rep_count/error/quality/filename |
+| Session | id/title/exercise/exercise_detection/input_type/status/progress/stage/created_at/duration_seconds/rep_count/error/quality/filename. exercise는 세 종목 또는 auto(인식 전). exercise_detection: 사용자가 고른 종목이면 null, 모델 인식이면 {exercise, source:model, probabilities{squat,bench_press,deadlift}, confident(최고 확률≥0.6), seconds, frames, model}, 비교 기록을 따랐으면 {exercise, source:linked}. Reference도 같은 두 칸 |
 | 상태 | queued, processing, needs_selection, completed, failed, cancelled |
 | Analysis | 관절 분석 schema_version=1, engine=rtmpose(원판 분석 v2는 §6), model_version, rules_version, exercise, duration_seconds, fps/source_fps, width/height, valid_frame_ratio, frames, repetitions, feedback, pose3d_status/message, tracking_diagnostics |
 | Frame | time(초), keypoints(COCO17 [x,y,c]), foot_keypoints?(6점), keypoints3d?(H36M17 [x,y,z]), angles, phase, rep_count, quality, tracking_reason |
@@ -65,7 +65,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 |---|---|
 | GET /api/health, /api/config | 모델/서버 상태, direct_upload·업로드 한도·WSS 주소 |
 | GET /api/sessions | 현재 owner의 내 분석 목록 |
-| POST /api/sessions/upload | 로컬/프록시 경로 multipart(file,exercise,title,input_type) |
+| POST /api/sessions/upload | 로컬/프록시 경로 multipart(file,exercise,title,input_type). exercise는 세 종목 또는 auto(기준 영상 POST /api/references도 같음) |
 | POST /api/uploads/ticket | 파일 정보·종목·종류·request_key로 단일 사용 업로드 URL 발급 |
 | POST /api/uploads/direct | ticket URL에 파일 전송(호스팅 서버 경로; 오프라인판은 direct_upload=false) |
 | GET /api/sessions/{id} | session, analysis, video_url, selection/target |
@@ -145,6 +145,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 | 경로·항목 | 내용 |
 |---|---|
 | GET /api/sessions/{id}/plate-report | 소유자 전용. 저장 결과+연결 기준(같은 종목·원판 결과)에서 report{has_ref,sentences,findings{cards,extra,outliers,per_rep_angles},angle_judgments[5포지션][knee,hip,trunk],kpi,v_loss,summary,user/ref{skeleton_source,geo,set_median,reps,pose3d{basis(3×3 팀원 body_basis),anchor[x,z],upright}}} 계산. 원판 결과 없으면 404 |
+| POST /api/{sessions 또는 references}/{id}/exercise | {exercise: 세 종목}(auto·다른 필드 422). completed/failed/cancelled 기록만 그 종목으로 queued 재분석(exercise_detection은 null로), 분석 중이면 409, 남의 기록 404 |
 | POST /api/{sessions 또는 references}/{id}/plate-options | PlateOptions 본문. completed/failed/cancelled이고 원판 업로드인 기록만 queued로 재분석(운동자 선택 유지). 그 외 409, 원판 아님 400 |
 | GET /api/sessions/{id}/plate-feedback?goal= | 소유자 전용. goal=comparison/consistency/tempo. 상태(ready/running/completed/fallback)·기본 또는 저장 설명·계산 지표·한계·사용량. 생성 요청 없음 |
 | GET/PUT/DELETE /api/ai-key | AI 설명용 OpenAI API 키. GET {source: app(앱에서 입력)·file·env·null, saved, hint(끝 4자리), editable(오프라인판만 true)}. PUT {key}(형식 검사: 공백 없는 20~4096자, 다른 필드 422, 형식 오류 400)로 저장, DELETE로 삭제; 둘 다 오프라인판 전용(그 밖 404). 키는 {data}/.openai-key에만 저장하고 어떤 응답에도 원문을 넣지 않음. 우선순위 앱 입력 → 실행 전 설정, 요청마다 다시 확인 |
@@ -207,6 +208,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 2.7 | 2026-12-03 | 종목 자동 인식: exercise auto, exercise_detection, POST …/exercise |
 | 2.6 | 2026-12-01 | GET/PUT/DELETE /api/ai-key(앱에서 입력한 API 키) |
 | 2.5 | 2026-11-30 | 업로드 변환 도구: ffmpeg 또는 PyAV. analysis.count_model·반복 source=stgcn |
 | 2.4 | 2026-11-29 | count_paths·repetitions[].source·count_review.joint_added, 관절 cycle-1.3.0, AI 설명 신체 길이 전송 조건 |

@@ -8,7 +8,8 @@
 import {memo,useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {Pause,Play} from 'lucide-react';
 import {api,holdMediaUrl,upload,type HeldUrl} from '../../lib/client';
-import {nearestFrame,type Analysis,type Session,type Reference} from '../../lib/types';
+import {APP_PREVIEW} from '../../lib/build';
+import {decidedExercise,exerciseName,nearestFrame,type Analysis,type Exercise,type Session,type Reference} from '../../lib/types';
 import {plateFormat as fmt,plateAt,phaseAt,phaseName,mapReferenceTime,positionLabels,positionTime,POSITIONS,findingOrder,plateTrackingNotice,type PlateCard,type Position} from '../../lib/plate';
 import {PoseCanvas} from '../PoseCanvas';
 import {DEFAULT_GUIDES,type PoseView} from '../../lib/pose3dview';
@@ -42,7 +43,7 @@ const SETTINGS_KEY='motionlab.plate.settingsOpen';
 /** Video box sized to the video: as wide as the column allows, but never taller than --plate-vh (no black side bars). */
 const vboxStyle=(w:number,h:number):CSSProperties=>({aspectRatio:`${w}/${h}`,maxWidth:`calc(var(--plate-vh) * ${w} / ${h})`});
 export function PlateReport({session,analysis,videoUrl,initialReferenceId,onReanalyzed}:{session:Session;analysis:Analysis;videoUrl:string;initialReferenceId:string|null;onReanalyzed?:(s:Session)=>void}){
- const plate=analysis.plate!,reps=plate.repetitions,exercise=session.exercise,labels=positionLabels(exercise);
+ const plate=analysis.plate!,reps=plate.repetitions,exercise=decidedExercise(session.exercise),labels=positionLabels(exercise);
  // Pairing and server data
  const [referenceId,setReferenceId]=useState(initialReferenceId),[refresh,setRefresh]=useState(0),[error,setError]=useState(''),[unplayable,setUnplayable]=useState(false);
  useEffect(()=>{setReferenceId(initialReferenceId);},[initialReferenceId]);
@@ -111,6 +112,12 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
   try{const r=await api<{session?:Session;reference?:Reference}>(`${own?`/sessions/${session.id}`:recordPath()}/plate-options`,{method:'POST',body:JSON.stringify({...base,plate_mm:plateMm})});
    if(own&&r.session)onReanalyzed?.(r.session);else setRefresh(n=>n+1);}catch(e){setError((e as Error).message);}finally{setBusy(false);}});
  const onReanalyze=useCallback((role:'user'|'ref',mm:number)=>void reanalyze.current(role,mm),[reanalyze]);
+ const changeExercise=useLatest(async(next:Exercise)=>{
+  if(!window.confirm(`내 영상을 ${exerciseName(next)}(으)로 다시 분석할까요? 원본 영상으로 다시 계산하며 몇 분 걸릴 수 있습니다.`))return;
+  setBusy(true);setError('');
+  try{const r=await api<{session:Session}>(`/sessions/${session.id}/exercise`,{method:'POST',body:JSON.stringify({exercise:next})});onReanalyzed?.(r.session);}
+  catch(e){setError((e as Error).message);}finally{setBusy(false);}});
+ const onChangeExercise=useCallback((next:Exercise)=>void changeExercise.current(next),[changeExercise]);
 
  const myScale=useMemo(()=>bodyScale(analysis.frames),[analysis.frames]),refScale=useMemo(()=>bodyScale(linked?.analysis?.frames),[linked?.analysis?.frames]);
  const marked=useMemo(()=>new Set([...(usable?.findings.cards.filter(c=>!c.all).flatMap(c=>c.reps)??[]),...(usable?.findings.outliers.map(o=>o.rep)??[])]),[usable]);
@@ -176,7 +183,7 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
   {trackingNote&&<p className="notice" role="status">{trackingNote}</p>}
   {analysis.count_review?.message&&<p className="notice" role="status">{analysis.count_review.message}</p>}
   {analysis.plate_association?.message&&<p className="notice" role="status">{analysis.plate_association.message}</p>}
-  <PlateHeader exercise={exercise} plate={plate} other={other} refRepNo={refRep?.n} userGeo={usable?.user.geo} refGeo={usable?.ref?.geo} jointAdded={analysis.count_paths?.joint_added??0}/>
+  <PlateHeader exercise={exercise} plate={plate} other={other} refRepNo={refRep?.n} userGeo={usable?.user.geo} refGeo={usable?.ref?.geo} jointAdded={analysis.count_paths?.joint_added??0} detection={session.exercise_detection} onChangeExercise={APP_PREVIEW?undefined:onChangeExercise} busy={busy}/>
   <PlateSplitLayout main={main} rail={rail}/>
  </div>;
 }

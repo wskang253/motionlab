@@ -20,7 +20,7 @@ export const HELP_STEPS:Record<string,HelpStep[]>={
  upload:[
   {title:'내 영상, 필요하면 기준 영상까지',text:'내 영상만 분석하거나 비교할 기준 영상을 함께 올려요. MP4·WebM·MOV, 최대 3분·300MB예요.',target:'.pair-upload-grid'},
   {title:'원판 지름을 입력하세요',text:'영상마다 실제 원판 지름을 mm로 넣어요. 지름이 틀리면 이동폭·속도도 틀려져요. 바 전체 무게(kg)와 키(cm)는 선택이에요.',target:'.plate-fields'},
-  {title:'종목을 고르고 분석 시작',text:'종목을 고른 뒤 분석 버튼을 누르면 영상 미리보기와 실제 처리 단계를 보여 줘요.',target:'.pair-form'},
+  {title:'종목을 고르고 분석 시작',text:'종목을 고르거나 자동 인식을 고른 뒤 분석 버튼을 누르면 영상 미리보기와 실제 처리 단계를 보여 줘요. 자동 인식은 영상 앞 10초 동작으로 종목을 정해요.',target:'.pair-form'},
   {title:'최근 결과도 여기서',text:'최근 분석 기록에서 처리 중인 영상과 완료된 결과를 다시 열 수 있어요.',target:'.upload-history'},
  ],
  plate:[

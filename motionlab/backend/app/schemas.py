@@ -6,6 +6,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 Exercise = Literal["squat", "bench_press", "deadlift"]
+# Upload choice: "auto" (종목 자동 인식) is stored as is until the analysis recognises the exercise.
+ExerciseChoice = Literal["squat", "bench_press", "deadlift", "auto"]
 InputType = Literal["upload", "webcam"]
 
 
@@ -21,7 +23,8 @@ class Session(BaseModel):
     plate_options: PlateOptions | None = None
     id: str
     title: str
-    exercise: Exercise
+    exercise: ExerciseChoice
+    exercise_detection: dict | None = None  # automatic recognition result; None when the user chose the exercise
     input_type: InputType
     status: Literal["queued", "processing", "needs_selection", "completed", "failed", "cancelled"]
     progress: float = 0
@@ -41,7 +44,8 @@ class Reference(BaseModel):
     plate_options: PlateOptions | None = None
     id: str
     title: str
-    exercise: Exercise
+    exercise: ExerciseChoice
+    exercise_detection: dict | None = None
     status: str
     created_at: str
     rep_count: int | None = None
@@ -51,6 +55,11 @@ class Reference(BaseModel):
     error: str | None = None
     analyzer: Literal["local"] | None = None
     generation: int = 0
+
+
+class ExerciseChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    exercise: Exercise
 
 
 class TicketRequest(BaseModel):

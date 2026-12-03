@@ -118,7 +118,8 @@ class Storage:
                 );
                 CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             """)
-            self._add_columns(db, "sessions", {"selection": "TEXT", "target": "TEXT", "plate_options": "TEXT", "analyzer": "TEXT", "pending_conversion": "INTEGER NOT NULL DEFAULT 0"})
+            self._add_columns(db, "sessions", {"selection": "TEXT", "target": "TEXT", "plate_options": "TEXT", "analyzer": "TEXT", "pending_conversion": "INTEGER NOT NULL DEFAULT 0",
+                                            "exercise_detection": "TEXT"})
 
     def _add_columns(self, db, table: str, columns: dict[str, str]) -> None:
         """Columns added after the first release (CREATE TABLE IF NOT EXISTS does not alter an existing table)."""
@@ -462,7 +463,8 @@ class Storage:
                                        (reference_id,owner)).fetchone()
                 if reference is None:
                     raise LookupError("비교할 영상을 찾을 수 없습니다.")
-                if reference["exercise"] != session["exercise"]:
+                # 'auto' (종목 자동 인식 waiting): the later one follows the other's exercise when it is analysed.
+                if "auto" not in (reference["exercise"], session["exercise"]) and reference["exercise"] != session["exercise"]:
                     raise ValueError("같은 운동 종목의 영상만 비교할 수 있습니다.")
                 # A finished reference without one complete repetition has nothing to compare against (and used to blank
                 # the user's own posture table). Still-running references are allowed: the report explains it if they end at 0.
@@ -650,6 +652,32 @@ class Storage:
                 progress=0,error=NULL,target=NULL,selection=NULL,updated_at=? WHERE id=? AND owner_id=? AND kind=?
                 AND status IN ('failed','cancelled')""", (utc_now(),session_id,owner,kind))
         return self.get(session_id, owner, kind)
+
+    def linked_exercise(self, record_id: str) -> str | None:
+        """The decided exercise of the record compared with this one (either direction), or None."""
+        with self.connection() as db:
+            row = db.execute("""SELECT s.exercise FROM session_references l JOIN sessions s
+                ON s.id = CASE WHEN l.session_id=? THEN l.reference_id ELSE l.session_id END
+                WHERE (l.session_id=? OR l.reference_id=?) AND s.exercise!='auto' LIMIT 1""",
+                (record_id, record_id, record_id)).fetchone()
+        return row["exercise"] if row else None
+
+    def set_exercise(self, session_id: str, generation: int, exercise: str, detection: dict[str, Any]) -> bool:
+        """Store the automatically recognised exercise of the running job (종목 자동 인식)."""
+        with self.connection() as db:
+            return db.execute("""UPDATE sessions SET exercise=?,exercise_detection=?,updated_at=?
+                WHERE id=? AND generation=? AND status='processing'""",
+                (exercise, json.dumps(detection, ensure_ascii=False, allow_nan=False), utc_now(), session_id, generation)).rowcount == 1
+
+    def change_exercise(self, session_id: str, owner: str, kind: str, exercise: str) -> dict[str, Any] | None:
+        """Owner-chosen exercise for a finished record (e.g. a wrong automatic guess): analysed again with it. None while
+        the record is still being analysed. Only this explicit request re-analyses (no automatic overwrite)."""
+        with self.connection() as db:
+            changed = db.execute("""UPDATE sessions SET exercise=?,exercise_detection=NULL,status='queued',
+                stage='종목 변경 · 재분석 대기',generation=generation+1,analyzer=NULL,progress=0,error=NULL,updated_at=?
+                WHERE id=? AND owner_id=? AND kind=? AND status IN ('completed','failed','cancelled')""",
+                (exercise, utc_now(), session_id, owner, kind)).rowcount
+        return self.get(session_id, owner, kind) if changed else None
 
     def reanalyze_plate(self, session_id: str, owner: str, kind: str, options: dict[str, Any]) -> dict[str, Any] | None:
         """Owner-requested re-analysis with corrected plate settings (team "다시 계산").

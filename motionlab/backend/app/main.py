@@ -29,7 +29,7 @@ from .inference import env_int
 from .version import APP_VERSION
 from .media import (MAX_DURATION_SECONDS, MAX_FRAME_PIXELS, MAX_RAW_UPLOAD_BYTES, MAX_UPLOAD_BYTES, MIME_TYPES, RAW_TYPES,
                     convert_video, needs_conversion, require_converter, stream_video, validate_video)
-from .schemas import ApiKeyBody, FeedbackGoal, PlateOptions, Exercise, FrameRequest, InputType, Reference, ReferenceLink, Session, TargetChoice, TicketRequest, UploadTicketRequest
+from .schemas import ApiKeyBody, ExerciseChange, ExerciseChoice, FeedbackGoal, PlateOptions, Exercise, FrameRequest, InputType, Reference, ReferenceLink, Session, TargetChoice, TicketRequest, UploadTicketRequest
 from .storage import Conflict, Storage, public_user
 from .tickets import Tickets
 from .workouts import clean_entry, compute_stats, date_range, demo_entries, seoul_today
@@ -94,12 +94,16 @@ def _engine():
 
 
 
+def _json_fields(row: dict[str, Any]) -> dict[str, Any]:
+    return {**row, **{key: json.loads(row[key]) if row.get(key) else None for key in ("plate_options", "exercise_detection")}}
+
+
 def _public_session(row: dict[str, Any]) -> dict[str, Any]:
-    return Session.model_validate({**row, "plate_options": json.loads(row["plate_options"]) if row.get("plate_options") else None}).model_dump()
+    return Session.model_validate(_json_fields(row)).model_dump()
 
 
 def _public_reference(row: dict[str, Any]) -> dict[str, Any]:
-    return Reference.model_validate({**row, "plate_options": json.loads(row["plate_options"]) if row.get("plate_options") else None}).model_dump()
+    return Reference.model_validate(_json_fields(row)).model_dump()
 
 
 def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True) -> FastAPI:
@@ -147,6 +151,16 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 if not cancelled():
                     await asyncio.to_thread(store.await_selection, session_id, generation, selection)
                 return
+        if job["exercise"] == "auto":  # 종목 자동 인식, or the exercise of the already decided compared record
+            from .analysis import detect_exercise
+            linked = await asyncio.to_thread(store.linked_exercise, session_id)
+            if linked:
+                detection = {"exercise": linked, "source": "linked"}
+            else:
+                detection = {**await asyncio.to_thread(detect_exercise, path, progress, cancelled, target=target), "source": "model"}
+            if cancelled() or not await asyncio.to_thread(store.set_exercise, session_id, generation, detection["exercise"], detection):
+                return
+            job = {**job, "exercise": detection["exercise"]}
         options = json.loads(job["plate_options"]) if job.get("plate_options") else None
         if options:
             from .plate import analyze_plate_video
@@ -410,7 +424,7 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
             raise HTTPException(422, "원판 지름은 50–1000 mm, 무게는 0 초과–1000 kg, 키는 50–250 cm 범위로 입력해 주세요.")
 
     @app.post("/api/sessions/upload", status_code=201)
-    async def upload_session(request: Request, file: UploadFile = File(...), exercise: Exercise = Form(...),
+    async def upload_session(request: Request, file: UploadFile = File(...), exercise: ExerciseChoice = Form(...),
                              title: str = Form(""), input_type: InputType = Form("upload"), plate_options: str | None = Form(None),
                              idempotency_key: str | None = Header(None)):
         row = await accept_upload(file, owner=request.state.owner, kind="session", exercise=exercise,
@@ -565,6 +579,21 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
             raise HTTPException(409, "분석 중인 영상은 설정을 바꿀 수 없습니다. 분석이 끝난 뒤 다시 시도해 주세요.")
         return updated
 
+    async def change_exercise(record_id: str, body: ExerciseChange, request: Request, kind: str):
+        require_record(record_id, request.state.owner, kind)
+        updated = await asyncio.to_thread(store.change_exercise, record_id, request.state.owner, kind, body.exercise)
+        if updated is None:
+            raise HTTPException(409, "분석 중인 영상은 종목을 바꿀 수 없습니다. 분석이 끝난 뒤 다시 시도해 주세요.")
+        return updated
+
+    @app.post("/api/sessions/{session_id}/exercise")
+    async def session_exercise(session_id: str, body: ExerciseChange, request: Request):
+        return {"session": _public_session(await change_exercise(session_id, body, request, "session"))}
+
+    @app.post("/api/references/{reference_id}/exercise")
+    async def reference_exercise(reference_id: str, body: ExerciseChange, request: Request):
+        return {"reference": _public_reference(await change_exercise(reference_id, body, request, "reference"))}
+
     @app.post("/api/sessions/{session_id}/plate-options")
     async def session_plate_options(session_id: str, body: PlateOptions, request: Request):
         return {"session": _public_session(await change_plate_options(session_id, body, request, "session"))}
@@ -623,7 +652,7 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
         return {"references": [_public_reference(row) for row in store.list_sessions(request.state.owner, "reference")]}
 
     @app.post("/api/references", status_code=201)
-    async def create_reference(request: Request, file: UploadFile = File(...), exercise: Exercise = Form(...),
+    async def create_reference(request: Request, file: UploadFile = File(...), exercise: ExerciseChoice = Form(...),
                                title: str = Form("기준 동작"), idempotency_key: str | None = Header(None), plate_options: str | None = Form(None)):
         row = await accept_upload(file, owner=request.state.owner, kind="reference", exercise=exercise,
                                   input_type="upload", title=title, request_key=idempotency_key, plate_options=parse_plate_options(plate_options))

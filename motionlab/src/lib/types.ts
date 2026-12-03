@@ -1,8 +1,14 @@
 import {displayFrames} from './smoothing.ts';
 export type Exercise = 'squat' | 'bench_press' | 'deadlift';
+/** Upload choice: 'auto' (종목 자동 인식) stays on the record until the analysis recognises the exercise. */
+export type ExerciseChoice = Exercise | 'auto';
+/** Automatic recognition result: 'model' = team ST-GCN/TCN action head over the first seconds (probabilities per exercise),
+  'linked' = followed the compared record's exercise. null when the user chose the exercise. */
+export type ExerciseDetection = {exercise: Exercise; source: 'model' | 'linked'; probabilities?: Record<Exercise, number>;
+  confident?: boolean; seconds?: number; frames?: number; model?: string};
 export type Session = {
   plate_options?: PlateOptions | null;
-  id: string; title: string; exercise: Exercise; input_type: 'upload' | 'webcam';
+  id: string; title: string; exercise: ExerciseChoice; exercise_detection?: ExerciseDetection | null; input_type: 'upload' | 'webcam';
   status: 'queued' | 'processing' | 'needs_selection' | 'completed' | 'failed' | 'cancelled';
   progress: number; stage: string; created_at: string; duration_seconds: number;
   rep_count: number | null; error: string | null; quality: number | null; filename: string;
@@ -54,7 +60,7 @@ export type Analysis = { schema_version: number; engine: string; model_version: 
   pose3d_status: 'ready' | 'unavailable' | 'processing'; pose3d_message: string | null;
   pose_skeleton?: 'COCO17' | 'Halpe26'; foot_skeleton?: 'Halpe26-feet' | null; target?: PersonTarget | null;
   analyzed_on?: { where: 'local-helper'; helper_version: string; providers: string[] } };
-export type Reference = { id: string; title: string; exercise: Exercise; status: Session['status'];
+export type Reference = { id: string; title: string; exercise: ExerciseChoice; exercise_detection?: ExerciseDetection | null; status: Session['status'];
   plate_options?: PlateOptions | null;
   created_at: string; rep_count?: number; duration_seconds?: number; progress?:number; stage?:string; error?:string|null;
   analyzer?: 'local' | null; generation?: number };
@@ -66,7 +72,9 @@ export const EXERCISES: {id: Exercise; name: string; en: string; guide: string}[
   {id:'bench_press', name:'벤치프레스', en:'BENCH PRESS', guide:'벤치 바로 옆(약 35도 안)에서 어깨·팔꿈치·손목·엉덩이가 보이도록 촬영해 주세요. 머리 쪽·발 쪽에서는 팔꿈치 각도가 틀어져 보여요.'},
   {id:'deadlift', name:'데드리프트', en:'DEADLIFT', guide:'측면(약 35도 안)에서 어깨부터 발까지 전신을 담아 주세요.'},
 ];
-export const exerciseName = (value: string) => EXERCISES.find(e => e.id === value)?.name ?? value;
+export const exerciseName = (value: string) => value === 'auto' ? '종목 자동 인식' : EXERCISES.find(e => e.id === value)?.name ?? value;
+/** The record's exercise once decided (chosen, or recognised by the analysis); 'squat' only stands in while 'auto' waits. */
+export const decidedExercise = (value: ExerciseChoice): Exercise => value === 'auto' ? 'squat' : value;
 export const statusName = (value: string) => ({queued:'분석 대기',processing:'분석 중',needs_selection:'운동자 선택 필요',completed:'분석 완료',failed:'분석 실패',cancelled:'취소됨'}[value] ?? value);
 export const formatTime = (seconds: number = 0) => `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2,'0')}`;
 export const formatDate = (date: string) => new Date(date).toLocaleDateString('ko-KR', {month:'long',day:'numeric',timeZone:'Asia/Seoul'});

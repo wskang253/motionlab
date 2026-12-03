@@ -303,3 +303,7 @@
 /* 2026-12-02: the result page uses the whole monitor width (the app frame stays 1560px elsewhere), so wide screens
  * are not left with empty margins; the video boxes above grow with the window height. */
 .main-content:has(.result-page){max-width:2560px}
+/* 종목 자동 인식: an unsure guess is marked, and the exercise can be changed (re-analysis on request). */
+.plate-badges>span.unsure{border-color:var(--warn)}
+.plate-exercise-change{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.plate-exercise-change select{border:1px solid var(--line);border-radius:20px;padding:5px 9px;font-size:12px;background:var(--paper);color:inherit}

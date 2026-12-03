@@ -2,7 +2,7 @@
 import {VIDEO_ACCEPT} from '../../lib/uploadLimits';
 /* Static panels of the plate report. Memoised: they do not depend on the playback clock. */
 import {memo,type ReactNode} from 'react';
-import {exerciseName,type Exercise,type PlateAnalysis,type PlateOptions,type PlateRep,type Reference,type Session} from '../../lib/types';
+import {EXERCISES,exerciseName,type Exercise,type ExerciseDetection,type PlateAnalysis,type PlateOptions,type PlateRep,type Reference,type Session} from '../../lib/types';
 import {plateAt,plateFormat as fmt,plateMean as mean,plateMedian as median,speedRange,type PlateGeo} from '../../lib/plate';
 import {PersonPicker} from '../PersonPicker';
 import {PlateFields,validPlate} from './PlateFields';
@@ -21,7 +21,22 @@ export function PlateOverlay({plate,time,who}:{plate:PlateAnalysis;time:number;w
 const angleText=(p:PlateAnalysis,geo?:PlateGeo|null)=>{const reliable=geo?geo.angle_reliable:p.geometry.angle_reliable,deg=geo?geo.cam_angle:p.geometry.angle_deg;return reliable?`${Math.round(deg)}°`:'측정 어려움';};
 
 /** Heading chips and the four KPIs (team buildKpis). */
-export const PlateHeader=memo(function PlateHeader({exercise,plate,other,refRepNo,userGeo,refGeo,jointAdded=0}:{exercise:Exercise;plate:PlateAnalysis;other?:PlateAnalysis;refRepNo?:number;userGeo?:PlateGeo|null;refGeo?:PlateGeo|null;
+/** Exercise chip: chosen by the user, or 종목 자동 인식 (team model probability, or followed the compared record). */
+function exerciseChip(exercise:Exercise,detection?:ExerciseDetection|null){
+ if(!detection)return `선택한 종목 · ${exerciseName(exercise)}`;
+ if(detection.source==='linked')return `자동 인식 · ${exerciseName(exercise)} (비교 영상 종목을 따름)`;
+ const p=detection.probabilities?.[exercise];
+ return `자동 인식 · ${exerciseName(exercise)}${p!=null?` ${Math.round(p*100)}%`:''}${detection.confident===false?' · 확실하지 않음':''}`;
+}
+
+/** Re-analyse with another exercise (a wrong automatic guess or a wrong pick); only on the owner's request. */
+function ExerciseChange({exercise,onChange,busy}:{exercise:Exercise;onChange:(e:Exercise)=>void;busy?:boolean}){
+ return <label className="plate-exercise-change">종목 바꾸기<select value="" disabled={busy} onChange={e=>{const v=e.target.value as Exercise;e.target.value='';if(v)onChange(v);}}>
+  <option value="">다시 분석할 종목</option>{EXERCISES.filter(e=>e.id!==exercise).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>;
+}
+
+export const PlateHeader=memo(function PlateHeader({exercise,plate,other,refRepNo,userGeo,refGeo,jointAdded=0,detection,onChangeExercise,busy}:{exercise:Exercise;plate:PlateAnalysis;other?:PlateAnalysis;refRepNo?:number;userGeo?:PlateGeo|null;refGeo?:PlateGeo|null;
+ detection?:ExerciseDetection|null;onChangeExercise?:(e:Exercise)=>void;busy?:boolean;
  /** Repetitions the joint path counted while the plate was not seen (count_paths); they have no plate measurements. */
  jointAdded?:number;}){
  const reps=plate.repetitions,hasRef=!!other,sp=speedRange(reps),refSp=other?speedRange(other.repetitions):null;
@@ -31,7 +46,7 @@ export const PlateHeader=memo(function PlateHeader({exercise,plate,other,refRepN
  const tempo=(rs:readonly PlateRep[])=>{if(!rs.length)return '—';const d=median(rs.map(r=>r.down)),u=median(rs.map(r=>r.up));return dead?`${fmt(u,2)} · ${fmt(d,2)}`:`${fmt(d,2)} · ${fmt(u,2)}`;};
  return <>
   <div className="plate-report-heading"><div><span className="eyebrow">{hasRef?`기준 ${refRepNo??'—'}회차 · `:''}내 세트 {reps.length}회{hasRef?` · 기준 영상 ${other.repetitions.length}회`:''}</span><h2 id="compare-heading" tabIndex={-1}>{exerciseName(exercise)} {hasRef?'비교 리포트':'기록 리포트'}</h2></div>
-   <div className="plate-badges"><span>선택한 종목 · {exerciseName(exercise)}</span><span><b/>원판 추적 {fmt(Math.min(plate.tracking_ratio,other?.tracking_ratio??1)*100,0)}%</span><span><b/>카메라 각도 {angleText(plate,userGeo)}{other?` / ${angleText(other,refGeo)}`:''}</span>{hasRef&&<span className="ref"><b/>기준 {refRepNo??'—'}회차</span>}</div></div>
+   <div className="plate-badges"><span className={detection?.confident===false?'unsure':undefined}>{exerciseChip(exercise,detection)}</span>{onChangeExercise&&<ExerciseChange exercise={exercise} onChange={onChangeExercise} busy={busy}/>}<span><b/>원판 추적 {fmt(Math.min(plate.tracking_ratio,other?.tracking_ratio??1)*100,0)}%</span><span><b/>카메라 각도 {angleText(plate,userGeo)}{other?` / ${angleText(other,refGeo)}`:''}</span>{hasRef&&<span className="ref"><b/>기준 {refRepNo??'—'}회차</span>}</div></div>
   <div className="plate-kpis">
    <div className="plate-hero"><div><span>횟수</span><strong>{reps.length+jointAdded}<small>회</small></strong></div><p>{jointAdded>0?<>원판 {reps.length}회 + 관절 {jointAdded}회{hasRef?<> · 기준 영상 <b>{other.repetitions.length}</b>회</>:null}</>:hasRef?<>기준 영상 <b>{other.repetitions.length}</b>회</>:'원판으로 센 횟수'}</p></div>
    <div><span>평균 깊이 (원판 이동)</span><strong>{fmt(mean(reps.map(r=>r.rom_cm)))}<small>cm</small></strong><p>{cmp(<><b>{fmt(other?mean(other.repetitions.map(r=>r.rom_cm)):null)}</b> cm</>,'원판이 위아래로 움직인 거리')}</p></div>

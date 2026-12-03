@@ -2,7 +2,7 @@
 
 Starts MotionLabOffline.exe on a separate port with a throwaway data folder, then checks: /version equals the exported
 build id, health (models), closed sign-up/login, the Host and cross-site guards, the new screen texts in the exported
-web files, one real upload analysis (plate path) and that nothing was written into the program folder. Stops the EXE.
+web files, one real upload analysis (plate path, exercise "auto" recognised first) and that nothing was written into the program folder. Stops the EXE.
 
     backend\\.venv\\Scripts\\python.exe -X utf8 scripts/check_offline_exe.py <MotionLabOffline folder> <data dir> <video> [port]
 
@@ -93,7 +93,7 @@ try:
           and not key_file.exists() and gone.get("saved") is False,
           json.dumps({"first": first, "saved": saved, "after_delete": gone}, ensure_ascii=False))
     texts = {"카메라 장치": False, "자동 (방향 기준)": False, "에서만 따라갔어요": False, "관절 움직임으로 센 횟수를 기록했어요": False,
-             "API 키 입력": False}
+             "API 키 입력": False, "자동 인식": False, "종목 바꾸기": False}
     for script in (folder / "web" / "_next").rglob("*.js"):
         content = script.read_text(encoding="utf-8", errors="ignore")
         for text in texts:
@@ -102,7 +102,8 @@ try:
 
     boundary = uuid.uuid4().hex
     parts = []
-    for name, value in (("exercise", "squat"), ("title", "offline check"), ("plate_options", json.dumps({"plate_mm": 450}))):
+    # exercise "auto" (종목 자동 인식, 2026-12-03): the squat video must be recognised as squat before the analysis
+    for name, value in (("exercise", "auto"), ("title", "offline check"), ("plate_options", json.dumps({"plate_mm": 450}))):
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{video.name}"\r\nContent-Type: video/mp4\r\n\r\n'.encode()
                  + video.read_bytes() + b"\r\n")
@@ -121,6 +122,9 @@ try:
     analysis = detail.get("analysis") or {}
     check("analysis completed", detail.get("session", {}).get("status") == "completed",
           f"{detail.get('session', {}).get('status')} in {time.time() - began:.0f} s")
+    recognised = detail.get("session", {})
+    check("exercise auto", recognised.get("exercise") == "squat" and (recognised.get("exercise_detection") or {}).get("source") == "model",
+          json.dumps({"exercise": recognised.get("exercise"), "detection": recognised.get("exercise_detection")}, ensure_ascii=False))
     plate = analysis.get("plate") or {}
     check("plate result", analysis.get("count_source") == "plate" and analysis.get("rules_version") == PLATE_RULES,
           f"reps {analysis.get('rep_count')} source {analysis.get('count_source')} rules {analysis.get('rules_version')} "
