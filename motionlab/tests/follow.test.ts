@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {EMPTY_STATS,addSample,diffHint,gauge,laggedTime,mirrorFrame,primaryDiff,summarize} from '../src/lib/follow.ts';
+import {EMPTY_STATS,addSample,diffHint,followCue,followDiffs,followHint,gauge,laggedTime,mirrorFrame,primaryDiff,summarize} from '../src/lib/follow.ts';
 import type {PoseFrame} from '../src/lib/types.ts';
 
 function frame(points:Record<number,[number,number]>):PoseFrame{
@@ -78,4 +78,34 @@ test('lag is wall-clock reaction time: slower playback covers less media time; l
  assert.equal(laggedTime(.1,.3,1,10),9.8);
  assert.equal(laggedTime(.1,.3,1,null),0);
  assert.equal(laggedTime(.1,.3,0,10),9.8,'invalid rate falls back to 1');
+});
+
+test('follow differences cover several body parts, largest difference first', ()=>{
+ const diffs=followDiffs(bent,1,straight,1,'squat');
+ const keys=diffs.map(d=>d.key);
+ assert.ok(keys.includes('knee')&&keys.includes('hip')&&keys.includes('torso_lean'),keys.join());
+ assert.ok(diffs.every(d=>d.state==='different'));
+ for(let i=1;i<diffs.length;i++)assert.ok(Math.abs(diffs[i-1].diff)>=Math.abs(diffs[i].diff));
+ const knee=diffs.find(d=>d.key==='knee')!;
+ assert.equal(knee.hint,'무릎을 더 펴 보세요');
+ const torso=diffs.find(d=>d.key==='torso_lean')!;
+ assert.ok(torso.diff>0);
+ assert.equal(torso.hint,'상체를 조금 더 세워 보세요');
+ // The other way round: I stand, the reference is bent.
+ assert.equal(followDiffs(straight,1,bent,1,'squat').find(d=>d.key==='knee')!.hint,'무릎을 더 굽혀 보세요');
+ assert.deepEqual(followDiffs(null,1,bent,1,'squat'),[]);
+ // Bench compares elbow and shoulder only.
+ assert.ok(followDiffs(bent,1,straight,1,'bench_press').every(d=>d.key==='elbow'||d.key==='shoulder'));
+});
+
+test('follow cue names the top difference with its direction, and none when everything is similar', ()=>{
+ const cue=followCue(followDiffs(bent,1,straight,1,'squat'))!;
+ assert.match(cue.key,/^(knee|hip|torso_lean):[+-]$/);
+ assert.ok(cue.text.endsWith('보세요'));
+ const same=followDiffs(bent,1,bent,1,'squat');
+ assert.ok(same.length>0&&same.every(d=>d.state==='similar'));
+ assert.equal(followCue(same),null);
+ assert.equal(followHint('elbow',20,'different'),'팔꿈치를 더 굽혀 보세요');
+ assert.equal(followHint('hip',-20,'different'),'고관절을 더 펴 보세요');
+ assert.equal(followHint('knee',3,'similar'),'무릎 각도가 기준과 비슷해요');
 });

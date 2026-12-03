@@ -137,6 +137,29 @@ def test_mov_and_large_files_are_converted_and_need_ffmpeg(monkeypatch, tmp_path
     assert not media.needs_conversion(clip, '.mp4', 10)
 
 
+def test_live_recording_webm_with_the_time_base_as_frame_rate_is_converted(monkeypatch, tmp_path):
+    """Chrome MediaRecorder WebM: OpenCV reports 1000 fps (the 1/1000 time base) and no frame count; it is converted to MP4
+    first instead of failing validation (2026-12-03 user report: the live recording could not be saved)."""
+    import cv2
+    clip = tmp_path / 'live.webm'
+    clip.write_bytes(b'0')
+    rate = {'fps': 1000.}
+
+    class Capture:
+        def __init__(self, *_): pass
+        def isOpened(self): return True
+        def get(self, prop): return {cv2.CAP_PROP_FPS: rate['fps'], cv2.CAP_PROP_FRAME_COUNT: -9.2e18}.get(prop, 0)
+        def release(self): pass
+    monkeypatch.setattr(cv2, 'VideoCapture', Capture)
+    monkeypatch.setattr(media, 'probe', lambda p: {'codec': 'vp8', 'width': 640, 'height': 480})
+    assert media.unusable_rate(clip) and media.needs_conversion(clip, '.webm', 10)
+    with pytest.raises(ValueError, match='재생 시간'):
+        media.validate_video(clip)  # what the upload used to answer
+    rate['fps'] = 30.
+    assert not media.needs_conversion(clip, '.webm', 10)
+    rate['fps'] = 1000.
+    assert not media.needs_conversion(clip, '.mp4', 10)  # only WebM is checked this way
+
 def test_mov_upload_without_ffmpeg_gets_a_clear_message(api, monkeypatch):
     app, client, video = api
     monkeypatch.setattr(media, '_tool', lambda name: None)

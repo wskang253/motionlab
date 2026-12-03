@@ -93,7 +93,8 @@ try:
           and not key_file.exists() and gone.get("saved") is False,
           json.dumps({"first": first, "saved": saved, "after_delete": gone}, ensure_ascii=False))
     texts = {"카메라 장치": False, "자동 (방향 기준)": False, "에서만 따라갔어요": False, "관절 움직임으로 센 횟수를 기록했어요": False,
-             "API 키 입력": False, "자동 인식": False, "종목 바꾸기": False}
+             "API 키 입력": False, "자동 인식": False, "종목 바꾸기": False,
+             "기준 영상과 다른 점": False}
     for script in (folder / "web" / "_next").rglob("*.js"):
         content = script.read_text(encoding="utf-8", errors="ignore")
         for text in texts:

@@ -1,6 +1,6 @@
 # 데이터 모델과 API
 
-- 문서 ID: SYS-07 · 버전: 2.7 · 최종 수정: 2026-12-03 · 작성: MotionLab 팀
+- 문서 ID: SYS-07 · 버전: 2.8 · 최종 수정: 2026-12-03 · 작성: MotionLab 팀
 - 목적: 저장 구조·요청 경로·응답 필드·소유권 요약.
 - 관련 문서: [문서 안내](00_문서_안내_및_변경_절차.md), [수치·계산식](11_수치와_지표_계산식.md)
 
@@ -190,7 +190,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 | 항목 | 내용 |
 |---|---|
 | GET /api/health | busy_mine 추가: 요청 쿠키의 소유자 기록이 서버에서 processing이면 true(읽기 전용, 소유자 생성 안 함) |
-| 업로드 | 확장자 .mp4·.webm·.mov, 원본 ≤ MAX_RAW_UPLOAD_MB(기본 300MB, 티켓 bytes 상한 동일). 변환 필요 시 저장 mime video/mp4·크기는 변환본. 코덱 확인·변환은 ffmpeg/ffprobe, 없으면 PyAV(오프라인판). 둘 다 없으면 변환 불가 400. /api/config에 max_upload_bytes(원본)·max_stored_bytes(90MB) |
+| 업로드 | 확장자 .mp4·.webm·.mov, 원본 ≤ MAX_RAW_UPLOAD_MB(기본 300MB, 티켓 bytes 상한 동일). 변환 필요 시 저장 mime video/mp4·크기는 변환본. 변환 대상: .mov, 90MB 초과, 브라우저 미지원 코덱·Full HD 초과, 프레임레이트가 0 이하·240 초과로 읽히는 .webm(브라우저 MediaRecorder 녹화). 코덱 확인·변환은 ffmpeg/ffprobe, 없으면 PyAV(오프라인판). 둘 다 없으면 변환 불가 400. /api/config에 max_upload_bytes(원본)·max_stored_bytes(90MB) |
 | 변환 | sessions.pending_conversion INTEGER DEFAULT0. 원본을 먼저 queued로 저장, 변환 완료 트랜잭션에서 mime/bytes/duration/video_path 변경·원본은 garbage로 등록. generation/status 불일치 시 게시 금지 |
 | health | status ok/degraded, worker_alive·worker_healthy·worker_last_progress·worker_last_tick. start_worker=False는 테스트/격리 모드 |
 | 프록시 403 | 상태 변경 요청이 다른 사이트에서 오면 {detail:"다른 사이트에서 보낸 요청은 처리하지 않습니다."} |
@@ -208,6 +208,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 2.8 | 2026-12-03 | 업로드 변환 대상에 프레임레이트를 읽을 수 없는 WebM 추가 |
 | 2.7 | 2026-12-03 | 종목 자동 인식: exercise auto, exercise_detection, POST …/exercise |
 | 2.6 | 2026-12-01 | GET/PUT/DELETE /api/ai-key(앱에서 입력한 API 키) |
 | 2.5 | 2026-11-30 | 업로드 변환 도구: ffmpeg 또는 PyAV. analysis.count_model·반복 source=stgcn |

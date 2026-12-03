@@ -1,11 +1,18 @@
 /* Live follow-along (영상 따라하기) */
+/* Bigger video boxes: the live page may use more of a wide screen, and each video grows with the window height. */
+.main-content:has(.live-layout){max-width:2200px}
+.live-layout{--follow-video-max:clamp(560px,calc(100dvh - 200px),960px)}
+@media (min-width:1101px){.live-main>.camera-stage{height:clamp(410px,calc(100dvh - 360px),760px)}}
+/* Two landscape videos: one above the other, each as large as the window height allows for both to stay in view. */
+.follow-stage.stacked{grid-template-columns:minmax(0,1fr)}
+.follow-stage.stacked .follow-ref-video,.follow-stage.stacked .camera-stage{width:100%;max-height:max(300px,calc((100dvh - 150px)/2));min-height:240px}
 .live-mode{display:inline-flex;margin:0 0 14px}
 .live-mode button{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:8px 14px}
 .live-layout.follow-mode{grid-template-columns:minmax(0,1fr) minmax(300px,360px)}
 .follow-stage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
-.follow-stage .camera-stage{height:auto;aspect-ratio:3/4;max-height:560px;min-height:300px}
+.follow-stage .camera-stage{height:auto;aspect-ratio:var(--cam-ar,3/4);max-height:var(--follow-video-max);min-height:340px}
 .follow-ref{min-width:0;display:grid;gap:8px}
-.follow-ref-video{position:relative;background:var(--video-bg);border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:560px;min-height:300px}
+.follow-ref-video{position:relative;background:var(--video-bg);border-radius:12px;overflow:hidden;aspect-ratio:var(--ref-ar,3/4);max-height:var(--follow-video-max);min-height:340px}
 .follow-ref-video video{display:block;width:100%;height:100%;object-fit:contain}
 .follow-ref-video .pose-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .camera-corner.ref{color:var(--on-video);background:color-mix(in srgb,var(--expert) 30%,rgb(0 0 0/.55))}
@@ -62,7 +69,7 @@
 .follow-summary dt{color:var(--ink-2)}
 .follow-summary dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
 @media (max-width:1100px){.live-layout.follow-mode{grid-template-columns:1fr}.follow-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
-@media (max-width:760px){.follow-stage{grid-template-columns:1fr}.follow-side{display:flex}.follow-ref-video,.follow-stage .camera-stage{aspect-ratio:4/5}}
+@media (max-width:760px){.follow-stage{grid-template-columns:1fr}.follow-side{display:flex}.follow-ref-video{aspect-ratio:var(--ref-ar,4/5)}.follow-stage .camera-stage{aspect-ratio:var(--cam-ar,4/5)}}
 /* Live exerciser choice (target searching): candidate boxes over the mirrored webcam, hold progress, toast on lock */
 .live-target{position:absolute;inset:0;z-index:2;pointer-events:none}
 .live-target-layer{position:absolute;inset:0;container-type:size;display:grid;place-items:center}
@@ -81,3 +88,17 @@
 @media (prefers-reduced-motion:reduce){.live-toast{animation:none}.live-target-bar i{transition:none}}
 .follow-status.needs_selection{background:color-mix(in srgb,var(--warn) 18%,var(--paper));color:var(--ink)}
 .follow-pick{margin-top:6px}
+
+/* Follow mode: the largest difference from the reference, on the webcam video (also spoken when voice feedback is on). */
+.follow-cue{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(70%,560px);z-index:2;display:grid;gap:1px;justify-items:center;text-align:center;padding:7px 16px;border-radius:12px;background:rgb(0 0 0/.58);color:#fff;pointer-events:none;border-bottom:4px solid var(--olive)}
+.follow-cue.different{border-bottom-color:var(--warn)}
+.follow-cue strong{font-size:clamp(16px,1.8vw,24px);line-height:1.25;font-weight:750}
+.follow-cue span{font-size:12px;opacity:.85;font-variant-numeric:tabular-nums}
+.follow-diffs ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px}
+.follow-diffs li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--paper-2);border-left:4px solid var(--olive)}
+.follow-diffs li.different{border-left-color:var(--warn)}
+.follow-diffs li>span{display:grid;min-width:0}
+.follow-diffs li strong{font-size:13.5px}
+.follow-diffs li small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.follow-diffs li b{font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.follow-diffs li.similar b{color:var(--olive)}

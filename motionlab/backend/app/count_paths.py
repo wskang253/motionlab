@@ -10,8 +10,9 @@ counted: once the bar is racked the plate often leaves the picture and the joint
 afterwards as repetitions (fixed test list: bench stu10_9, 2 extra). A real last repetition the plate missed ends within
 about one repetition (plus a short pause) after the previous one, so it stays.
 
-The team's pose path is RTMPose-M + ST-GCN/TCN; MotionLab's pose path is the RTMPose joint rule counter (cycle-1.3.0,
-Kalman-filtered joints), because the ST-GCN/TCN checkpoint is not part of this product.
+The pose (joint) path is the team's: RTMPose joints, Kalman-filtered (app.kalman), counted by the team ST-GCN/TCN phase
+model (app.stgcn, stgcn-tcn-kalman-fold0-1.0.0, since 2026-11-30). The RTMPose joint rule counter (cycle-1.3.0) is used
+only when the model file is missing.
 """
 from __future__ import annotations
 

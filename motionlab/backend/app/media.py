@@ -77,8 +77,23 @@ def probe(path: Path) -> dict | None:
         return {"codec": "", "width": 0, "height": 0}  # unreadable: let the conversion (or validation) say so
 
 
+def unusable_rate(path: Path) -> bool:
+    """True when OpenCV cannot give a usable frame rate. Chrome MediaRecorder WebM (the live recording) has no duration
+    or frame count and OpenCV reports its 1/1000 time base as 1000 fps (2026-12-03): validation refused it ("재생 시간을
+    확인할 수 없습니다") and the analysis would have sampled every 67th frame. Converted to MP4 it reads at its real rate."""
+    import cv2
+    video = cv2.VideoCapture(str(path))
+    try:
+        fps = float(video.get(cv2.CAP_PROP_FPS)) if video.isOpened() else 0.0
+    finally:
+        video.release()
+    return not (math.isfinite(fps) and 0 < fps <= 240)
+
+
 def needs_conversion(path: Path, suffix: str, size: int) -> bool:
     if suffix == ".mov" or size > MAX_UPLOAD_BYTES:
+        return True
+    if suffix == ".webm" and unusable_rate(path):
         return True
     info = probe(path)
     if info is None:
