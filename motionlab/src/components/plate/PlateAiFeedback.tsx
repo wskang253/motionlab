@@ -14,7 +14,8 @@ export type FeedbackView={status:'ready'|'running'|'completed'|'fallback';model:
  report:{goal_label:string;comparison_context:string;omitted_findings?:number;summary:{observations:string[];text:string};findings:Finding[];next_checks:Check[]};
  cards:{fact_id:string;title:string;observation:string;text:string}[];limitations:string[];usage?:{input_tokens?:number;output_tokens?:number}|null;estimated_cost_usd?:number|null;elapsed_s?:number|null};
 type Goal='comparison'|'consistency'|'tempo';
-/** GET/PUT/DELETE /api/ai-key: where the key comes from and its last four characters (the key itself never comes back). */
+/** GET/PUT/DELETE /api/ai-key: where the key comes from and its last four characters (the key itself never comes back).
+ * `saved` means a key file exists, an unreadable one included (it offers 삭제); the saved key is in use only when source is 'app'. */
 type KeyInfo={source:'app'|'file'|'env'|null;saved:boolean;hint:string|null;editable:boolean;warning?:string};
 const GOALS:[Goal,string][]=[['comparison','기준 동작과 비교'],['consistency','반복 일관성 확인'],['tempo','템포 확인']];
 
@@ -50,10 +51,10 @@ export function PlateAiFeedback({sessionId,refKey,hasRef,onFinding,onSeek}:{sess
     <button type="button" className="button button-dark plate-ai-go" disabled={!view?.can_generate||sending||running} onClick={()=>void generate()}>{running||sending?<Loader2 size={16} className="spin"/>:<Sparkles size={16}/>}{ai?'저장된 AI 설명':running?'AI 설명 만드는 중':'AI 상세 설명 만들기'}</button></div></div>
   {keyInfo?.warning&&<p className="notice" role="status">{keyInfo.warning}</p>}
   {keyOpen&&keyInfo?.editable&&<form id="plate-ai-key" className="plate-ai-key" onSubmit={e=>{e.preventDefault();void changeKey(false);}}>
-   <label>OpenAI API 키<input type="password" value={keyText} onChange={e=>setKeyText(e.target.value)} placeholder={keyInfo.saved?`저장된 키 ${keyInfo.hint??''} · 바꾸려면 새 키 붙여 넣기`:'sk-로 시작하는 키 붙여 넣기'} autoComplete="off" spellCheck={false} maxLength={4096} disabled={keyBusy}/></label>
+   <label>OpenAI API 키<input type="password" value={keyText} onChange={e=>setKeyText(e.target.value)} placeholder={keyInfo.source==='app'?`저장된 키 ${keyInfo.hint??''} · 바꾸려면 새 키 붙여 넣기`:'sk-로 시작하는 키 붙여 넣기'} autoComplete="off" spellCheck={false} maxLength={4096} disabled={keyBusy}/></label>
    <div className="plate-ai-key-buttons"><button type="submit" className="button button-dark button-sm" disabled={keyBusy||!keyText.trim()}>{keyBusy?<Loader2 size={14} className="spin"/>:null}저장</button>{keyInfo.saved&&<button type="button" className="button button-light button-sm" disabled={keyBusy} onClick={()=>void changeKey(true)}>저장한 키 삭제</button>}<button type="button" className="button button-light button-sm" disabled={keyBusy} onClick={()=>{setKeyOpen(false);setKeyText('');setKeyError('');}}>닫기</button></div>
    {keyError&&<p className="notice error" role="alert">{keyError}</p>}
-   <p className="plate-note">{keyInfo.source&&!keyInfo.saved?`지금은 실행 전에 설정한 키(${keyInfo.hint??''})를 쓰고 있어요. 여기서 저장하면 저장한 키를 먼저 써요. `:''}키는 이 Windows 사용자에서 읽을 수 있도록 보호해 이 PC에 저장해요. 기록 백업에는 포함하지 않으며 다른 PC에서는 다시 입력해요. AI 설명 요청에만 쓰고 화면에는 끝 4자리만 보여요. 사용 요금은 이 키의 OpenAI 계정에 청구돼요.</p>
+   <p className="plate-note">{keyInfo.source&&keyInfo.source!=='app'?`지금은 실행 전에 설정한 키(${keyInfo.hint??''})를 쓰고 있어요. 여기서 저장하면 저장한 키를 먼저 써요. `:''}키는 이 Windows 사용자에서 읽을 수 있도록 보호해 이 PC에 저장해요. 기록 백업에는 포함하지 않으며 다른 PC에서는 다시 입력해요. AI 설명 요청에만 쓰고 화면에는 끝 4자리만 보여요. 사용 요금은 이 키의 OpenAI 계정에 청구돼요.</p>
   </form>}
   <div className="plate-ai-controls"><label>이번에 확인할 것<select value={goal} onChange={e=>setGoal(e.target.value as Goal)} aria-label="피드백 목적">{GOALS.filter(([g])=>hasRef||g!=='comparison').map(([g,n])=><option key={g} value={g}>{n}</option>)}</select></label>
    <p className="plate-note">목적을 바꾸면 기본 설명을 먼저 보여 줍니다. AI 생성은 버튼을 누를 때만 요청하며 목적별로 저장합니다.</p></div>

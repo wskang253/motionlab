@@ -157,6 +157,19 @@ def test_plate_report_endpoint_uses_linked_reference_and_owner_scope(api):
         assert other.get(f'/api/sessions/{mine}/plate-report').status_code == 404
 
 
+def test_linked_plate_record_of_another_exercise_says_exercise_mismatch(api):
+    """Review 2026-12-07: a linked record that has a plate result but another exercise (RV-10) is not compared and is
+    reported as exercise_mismatch; it used to read no_plate."""
+    app, client, video = api
+    mine = _complete(app, client, video, synthetic(down=1.6))
+    ref = _complete(app, client, video, synthetic(down=1.0), kind='reference')
+    assert client.post(f'/api/sessions/{mine}/reference', json={'reference_id': ref}).status_code == 200
+    with app.state.storage.connection() as db:  # e.g. a sure recognition that differed, or a changed exercise
+        db.execute("UPDATE sessions SET exercise='deadlift' WHERE id=?", (ref,))
+    report = client.get(f'/api/sessions/{mine}/plate-report').json()['report']
+    assert report['has_ref'] is False and report['ref_issue'] == 'exercise_mismatch'
+
+
 def test_plate_options_requeue_completed_only_and_keep_owner(api):
     app, client, video = api
     mine = _complete(app, client, video, synthetic())

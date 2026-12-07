@@ -30,13 +30,17 @@ def safe_relative(value,root):
     return Path(*rel.parts)
 
 
-def snapshot(data:Path,output:Path,stored_root=None):
+def snapshot(data:Path,output:Path,stored_root=None,staging:Path|None=None):
+    """`staging`: where the temporary copy (hard links of the files) is made; the destination folder when not given or not
+    writable. The offline launcher passes the data folder's parent (review 2026-12-07)."""
     data,output=data.resolve(),output.resolve()
     stored_root=str(stored_root or data)
     if output.exists():raise ValueError('Backup destination already exists')
     if output.is_relative_to(data):raise ValueError('Place backups outside the data directory')
     output.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.snapshot-',dir=output.parent) as temporary:
+    stage_parent=Path(staging).resolve() if staging and Path(staging).is_dir() and os.access(staging,os.W_OK) else output.parent
+    if stage_parent.is_relative_to(data):stage_parent=output.parent
+    with tempfile.TemporaryDirectory(prefix='.snapshot-',dir=stage_parent) as temporary:
         stage=Path(temporary);os.chmod(stage,0o700)
         dbs=[data/'motionlab.sqlite3']
         if (data/'feedback/feedback.sqlite3').is_file():dbs.append(data/'feedback/feedback.sqlite3')

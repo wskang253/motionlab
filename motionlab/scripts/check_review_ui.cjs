@@ -71,6 +71,10 @@ async function main(){
   check('unreadable protected key can be replaced',await page.getByLabel('OpenAI API 키',{exact:true}).getAttribute('type'),'password');
   check('unreadable protected key warning',await page.locator('#key-panel > section > .notice').innerText(),'저장된 API 키를 이 Windows 사용자에서 읽을 수 없어요. 키를 다시 입력해 주세요.');
   check('unreadable protected key can be deleted',await page.getByRole('button',{name:'저장한 키 삭제'}).count(),1);
+  // review 12-07: with an unreadable saved file the key set before start is in use; it is not shown as the saved key
+  await page.evaluate(()=>window.review.renderKeyPanel(true));
+  await page.getByRole('button',{name:'API 키 …abcd',exact:true}).click();
+  check('env key with an unreadable file: not called the saved key',[await page.getByLabel('OpenAI API 키',{exact:true}).getAttribute('placeholder'),(await page.locator('#key-panel .plate-ai-key .plate-note').innerText()).startsWith('지금은 실행 전에 설정한 키(…abcd)를 쓰고 있어요.'),await page.getByRole('button',{name:'저장한 키 삭제'}).count()],['sk-로 시작하는 키 붙여 넣기',true,1]);
   // 2026-12-07: upload person choice preselects the person at the plate; exercise check of a compared auto record (RV-10)
   const radios=()=>page.locator('#header').getByRole('radio');
   await page.evaluate(()=>window.review.renderPicker(true));
@@ -88,6 +92,7 @@ async function main(){
   check('auto chip: squat below 0.75 is unsure',(await chip({exercise:'squat',source:'model',probabilities:{squat:.7,bench_press:.2,deadlift:.1},confident:false}))[0],'자동 인식 · 스쿼트 70% · 확실하지 않음');
   check('auto chip: unsure, followed the compared record',(await chip({exercise:'squat',source:'linked',linked:'squat',model_exercise:'deadlift',probabilities:{squat:.3,bench_press:.1,deadlift:.6}}))[0],'자동 인식 · 스쿼트 (비교 영상 종목을 따름 · 이 영상만으로는 데드리프트로 확실하지 않음)');
   check('auto chip: recognition failed, followed the compared record',(await chip({exercise:'squat',source:'linked',linked:'squat',recognition:'failed'}))[0],'자동 인식 · 스쿼트 (비교 영상 종목을 따름 · 이 영상만으로는 알아보지 못함)');
+  check('auto chip: no recognition model, followed the compared record',(await chip({exercise:'squat',source:'linked',linked:'squat',recognition:'unavailable'}))[0],'자동 인식 · 스쿼트 (비교 영상 종목을 따름 · 인식 모델이 없어 확인하지 못함)');
   await page.evaluate(()=>window.review.renderCrossed());
   check('crossed exercises: reference panel explains, nothing compared',(await page.locator('#header .plate-reference-picker > .notice').innerText()).startsWith('연결한 영상은 데드리프트, 내 영상은 스쿼트(으)로 분석돼 종목이 달라 비교하지 않아요.'),true);
   check('no browser exceptions',errors,[]);

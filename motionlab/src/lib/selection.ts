@@ -17,10 +17,12 @@ export function boxPercent(box:readonly number[]):{left:number;top:number;width:
  const b=normBox(box);if(!b)return null;const r=(n:number)=>Math.round(n*1e4)/100;
  return {left:r(b[0]),top:r(b[1]),width:r(b[2]-b[0]),height:r(b[3]-b[1])};
 }
-/** Button label of candidate i. The server puts the person at a detected plate first (plate_near), the rest largest first;
- * `area` is the share of the largest box, so 1 marks the largest person wherever it sits in the list. */
-export function candidateLabel(i:number,candidate?:{area?:number;plate_near?:boolean}):string{
- const notes=[candidate?.plate_near?'원판과 가장 가까움':'',(candidate?(candidate.area??0)>=.999:i===0)?'가장 크게 보임':''].filter(Boolean);
+/** Button label of candidate i. The server puts the person at a detected plate first (plate_near), the rest largest first,
+ * and marks exactly one candidate `largest` (review 2026-12-07: `area` is rounded to 3 decimals, so two people could both
+ * reach 1). Selections saved before that have no `largest`: then an area of 1 marks the largest person, as before. */
+export function candidateLabel(i:number,candidate?:{area?:number;largest?:boolean;plate_near?:boolean}):string{
+ const largest=!candidate?i===0:typeof candidate.largest==='boolean'?candidate.largest:(candidate.area??0)>=.999;
+ const notes=[candidate?.plate_near?'원판과 가장 가까움':'',largest?'가장 크게 보임':''].filter(Boolean);
  return `${i+1}번 사람${notes.length?` (${notes.join(' · ')})`:''}`;
 }
 /** Where the box sits horizontally in the (unmirrored) video. */

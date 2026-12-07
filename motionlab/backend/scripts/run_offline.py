@@ -76,28 +76,46 @@ def transfer_records(data: Path, archive: Path, *, restore: bool, port: int) -> 
     if archive.exists():
         raise ValueError("백업 파일이 이미 있습니다. 새 파일 이름을 지정해 주세요.")
     from record_backup import snapshot
-    return snapshot(data, archive)
+    # The working copy (hard links of every video) is made next to the data folder, not in the destination
+    # (review 2026-12-07): it never appears in a synced or removable folder, and hard links work on the same drive.
+    return snapshot(data, archive, staging=data.parent)
 
 
 BACKUP_FOLDER = "MotionLab 기록 백업"
+ARCHIVE_SUFFIXES = (".tar.gz", ".tgz")
 
 
-def documents_folder() -> Path:
-    """The Windows user's Documents folder (also when it was moved to OneDrive); ~/Documents elsewhere."""
-    if os.name == "nt":
-        import ctypes
-        buffer = ctypes.create_unicode_buffer(260)
-        if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buffer) == 0 and buffer.value:  # CSIDL_PERSONAL
-            return Path(buffer.value)
-    return Path.home() / "Documents"
+def backup_home() -> Path:
+    """Parent of 기록_백업.cmd's folder (review 2026-12-07): the Windows user folder itself (C:\\Users\\<name>). OneDrive's
+    PC folder backup syncs known folders such as Desktop, Documents and Pictures, not the user folder itself. Documents,
+    the default before, is often moved into OneDrive, so a backup holding every exercise video would have left the PC."""
+    return Path.home()
+
+
+def synced_folders() -> list[Path]:
+    """Cloud-synced roots OneDrive announces in the environment (personal and work accounts)."""
+    roots: list[Path] = []
+    for name in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        value = os.environ.get(name, "").strip()
+        if value and Path(value).is_absolute() and Path(os.path.abspath(value)) not in roots:
+            roots.append(Path(os.path.abspath(value)))
+    return roots
+
+
+def synced(path: Path) -> bool:
+    """True when `path` lies in a OneDrive folder (Windows paths compare without case)."""
+    target = Path(os.path.abspath(path))
+    return any(target == root or target.is_relative_to(root) for root in synced_folders())
 
 
 def backup_file(choice: str | None) -> Path:
-    """기록_백업.cmd (2026-12-07): --backup-records without a name, or with a folder, makes a new dated file there
-    (Documents\\MotionLab 기록 백업 when no folder is given); a file name is used as given."""
-    if choice and not Path(choice).is_dir():
-        return Path(choice)
-    folder = Path(choice) if choice else documents_folder() / BACKUP_FOLDER
+    """--backup-records: without a value (기록_백업.cmd) a new dated file in <user folder>\\MotionLab 기록 백업. A value
+    ending in .tar.gz/.tgz is the backup file itself; any other value is a folder that gets a new dated file and is made
+    when missing (review 2026-12-07: a folder that did not exist yet used to become a backup file without extension)."""
+    value = (choice or "").strip()
+    if value and Path(value).name.lower().endswith(ARCHIVE_SUFFIXES) and not Path(value).is_dir():
+        return Path(value)
+    folder = Path(value) if value else backup_home() / BACKUP_FOLDER
     return folder / f"MotionLab-기록-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
 
 
@@ -218,6 +236,9 @@ def main():
         try:
             if args.restore_records is None:
                 archive = backup_file(args.backup_records).resolve()
+                if synced(archive):  # a folder the user chose; the default is outside OneDrive
+                    print("주의: 이 위치는 OneDrive와 동기화되는 폴더입니다. 운동 영상이 든 백업 파일이 인터넷에 올라갈 수 있습니다.")
+                    print("      PC 밖으로 보내지 않으려면 다른 폴더나 USB 같은 저장 장치를 지정해 주세요.")
                 result = transfer_records(data, archive, restore=False, port=args.port)
             else:
                 archive = Path(args.restore_records).resolve()
@@ -241,6 +262,7 @@ def main():
             sys.exit(2)
         if args.restore_records is None:
             print(f"기록 백업을 완료했습니다: {archive}")
+            print("PC 고장에 대비하려면 이 파일을 USB 같은 다른 저장 장치에 복사해 두세요.")
         else:
             print(f"기록 복원을 완료했습니다: {data}")
             if result.get("previous_records"):

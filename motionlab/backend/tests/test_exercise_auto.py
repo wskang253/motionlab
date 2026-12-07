@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import stgcn
-from app.analysis import DETECT_SECONDS, detect_exercise
+from app.analysis import DETECT_SECONDS, RecognitionFailed, RecognitionUnavailable, detect_exercise
 from app.inference import PoseResult
 
 
@@ -112,7 +112,7 @@ def test_compared_auto_record_with_a_different_answer(app, video, monkeypatch, a
 
         def second(path, progress, cancelled, *, target=None, keep=None):
             if answer is None:
-                raise ValueError("영상 앞부분에서 운동자를 충분히 찾지 못해 종목을 자동으로 알아내지 못했습니다.")
+                raise RecognitionFailed("영상 앞부분에서 운동자를 충분히 찾지 못해 종목을 자동으로 알아내지 못했습니다.")
             return {"exercise": answer, "probabilities": {"squat": .7, "bench_press": .1, "deadlift": .2},
                     "confident": confident, "seconds": 10.0, "frames": 150, "model": stgcn.VERSION}
         monkeypatch.setattr("app.analysis.detect_exercise", second)
@@ -123,7 +123,50 @@ def test_compared_auto_record_with_a_different_answer(app, video, monkeypatch, a
         assert detection["source"] == source and detection["linked"] == "deadlift"
         assert bool(detection.get("linked_mismatch")) is mismatch
         assert detection.get("model_exercise") == ("squat" if confident is False else None)
+        assert detection.get("recognition") == ("failed" if answer is None else None)
         assert app.state.calls["analysed"] == ["deadlift", expected]
+
+
+def linked_pair(client, video):
+    sid = upload(client, video).json()["session"]["id"]
+    rid = client.post("/api/references", files={"file": ("ref.mp4", video, "video/mp4")},
+                      data={"exercise": "auto"}).json()["reference"]["id"]
+    client.post(f"/api/sessions/{sid}/reference", json={"reference_id": rid}).raise_for_status()
+    return sid, rid
+
+
+def test_compared_auto_record_without_a_recognition_model_follows_and_says_so(app, video, monkeypatch):
+    """Review 2026-12-07: no model (MOTIONLAB_STGCN=off or not installed) is not reported as "이 영상만으로는 알아보지 못함"."""
+    with TestClient(app) as client:
+        sid, _ = linked_pair(client, video)
+        run_next(app)
+
+        def unavailable(*a, **k):
+            raise RecognitionUnavailable("종목 자동 인식 모델이 없어 종목을 알아낼 수 없습니다.")
+        monkeypatch.setattr("app.analysis.detect_exercise", unavailable)
+        run_next(app)
+        reference = client.get(f"/api/sessions/{sid}/reference-detail").json()["record"]
+        assert reference["status"] == "completed" and reference["exercise"] == "deadlift"
+        assert reference["exercise_detection"] == {"exercise": "deadlift", "source": "linked", "linked": "deadlift",
+                                                   "recognition": "unavailable"}
+
+
+@pytest.mark.parametrize("message", ["관절 횟수 모델의 파일·규격이 manifest와 다릅니다. 원래 모델 파일과 manifest를 다시 확인해 주세요.",
+                                     "영상을 열 수 없습니다. MP4(H.264) 또는 WebM으로 다시 시도해 주세요."])
+def test_compared_auto_record_does_not_hide_a_damaged_model_or_video(app, video, monkeypatch, message):
+    """Review 2026-12-07: only RecognitionFailed/Unavailable follow the compared record; other errors fail the analysis."""
+    with TestClient(app) as client:
+        linked_pair(client, video)
+        run_next(app)
+
+        def broken(*a, **k):
+            raise ValueError(message)
+        monkeypatch.setattr("app.analysis.detect_exercise", broken)
+        store = app.state.storage
+        job = store.claim_next()
+        with pytest.raises(ValueError, match=message[:12]):
+            asyncio.run(app.state.process_job(job, lambda *_: None, lambda: False))
+        assert app.state.calls["analysed"] == ["deadlift"]  # the reference was not analysed under a borrowed exercise
 
 
 def test_linked_rule_and_the_squat_threshold():
@@ -132,6 +175,8 @@ def test_linked_rule_and_the_squat_threshold():
     assert with_linked(own, None) is own and with_linked(None, None) is None
     assert with_linked(own, "deadlift") == {"probabilities": {"squat": .7}, "exercise": "deadlift", "source": "linked",
                                             "linked": "deadlift", "model_exercise": "squat"}
+    assert with_linked(None, "deadlift")["recognition"] == "failed"
+    assert with_linked(None, "deadlift", unavailable=True)["recognition"] == "unavailable"
     # 12-07: a squat answer is sure from 0.75 (other exercises from 0.6): most misses were other lifts taken for squat
     assert not recognition_confident("squat", .749) and recognition_confident("squat", .75)
     assert recognition_confident("deadlift", .6) and not recognition_confident("bench_press", .599)
@@ -193,5 +238,11 @@ def test_detect_reads_the_first_seconds_with_the_team_model(tmp_path):
     assert result["exercise"] in stgcn.CLASSES and result["model"] == stgcn.VERSION
     assert sum(result["probabilities"].values()) == pytest.approx(1, abs=1e-3)
     assert DETECT_SECONDS <= result["seconds"] < DETECT_SECONDS + .2 and result["frames"] == 151  # stops after 10 s
-    with pytest.raises(ValueError, match="종목을 자동으로 알아내지 못했습니다"):
+    with pytest.raises(RecognitionFailed, match="종목을 자동으로 알아내지 못했습니다"):
         detect_exercise(path, engine=StandingEngine(visible=False))
+
+
+def test_detect_without_the_model_raises_recognition_unavailable(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOTIONLAB_STGCN", "off")
+    with pytest.raises(RecognitionUnavailable):
+        detect_exercise(clip(tmp_path / "c.mp4"), engine=StandingEngine())

@@ -102,17 +102,55 @@ def test_cli_backup_restore_exits_before_missing_web_or_models_are_loaded(tmp_pa
 
 
 def test_backup_without_a_name_makes_a_dated_file_in_the_backup_folder(tmp_path, monkeypatch):
-    """기록_백업.cmd runs --backup-records with no file: a new dated file in Documents\\MotionLab 기록 백업
-    (or in a folder that is given); a file name is used as given."""
-    documents = launcher.documents_folder()
-    assert isinstance(documents, Path) and documents.is_absolute()  # the real folder is only located, never written
-    monkeypatch.setattr(launcher, 'documents_folder', lambda: tmp_path / 'docs')
+    """기록_백업.cmd runs --backup-records with no file: a new dated file in <user folder>\\MotionLab 기록 백업
+    (review 2026-12-07: not Documents, which OneDrive often syncs), or in a folder that is given; a .tar.gz name is used
+    as given."""
+    assert launcher.backup_home() == Path.home()  # the real folder is only located, never written
+    monkeypatch.setattr(launcher, 'backup_home', lambda: tmp_path / 'home')
     automatic = launcher.backup_file('')
-    assert automatic.parent == tmp_path / 'docs' / launcher.BACKUP_FOLDER
+    assert automatic.parent == tmp_path / 'home' / launcher.BACKUP_FOLDER
     assert automatic.name.startswith('MotionLab-기록-') and automatic.name.endswith('.tar.gz')
     (tmp_path / 'usb').mkdir()
     assert launcher.backup_file(str(tmp_path / 'usb')).parent == tmp_path / 'usb'
     assert launcher.backup_file(str(tmp_path / 'my.tar.gz')) == tmp_path / 'my.tar.gz'
+    assert launcher.backup_file(str(tmp_path / 'my.TGZ')) == tmp_path / 'my.TGZ'
+    # review 12-07: a folder that does not exist yet gets a dated file, not an extensionless backup named like the folder
+    later = launcher.backup_file(str(tmp_path / 'MotionLabBackups'))
+    assert later.parent == tmp_path / 'MotionLabBackups' and later.name.endswith('.tar.gz')
+
+
+def test_backup_warns_about_onedrive_folders(tmp_path, monkeypatch):
+    """Review 12-07: OneDrive announces its folders in the environment; a backup there would leave the PC."""
+    for name in ('OneDrive', 'OneDriveConsumer', 'OneDriveCommercial'):
+        monkeypatch.delenv(name, raising=False)
+    assert launcher.synced_folders() == [] and not launcher.synced(tmp_path / 'x.tar.gz')
+    cloud = tmp_path / 'OneDrive - 개인'
+    monkeypatch.setenv('OneDriveConsumer', str(cloud))
+    monkeypatch.setenv('OneDrive', str(cloud))  # the same root twice is listed once
+    assert launcher.synced_folders() == [cloud]
+    assert launcher.synced(cloud / '문서' / 'MotionLab 기록 백업' / 'b.tar.gz') and launcher.synced(cloud)
+    assert not launcher.synced(tmp_path / 'MotionLab 기록 백업' / 'b.tar.gz')
+    monkeypatch.setenv('OneDriveCommercial', 'relative\\path')  # not an absolute path: ignored
+    assert launcher.synced_folders() == [cloud]
+
+
+def test_backup_working_copy_is_made_next_to_the_data_folder(tmp_path, monkeypatch):
+    """Review 12-07: the temporary copy of the videos is never made in the destination folder."""
+    import tempfile
+    monkeypatch.setattr(launcher, 'running', lambda port: False)
+    store = saved_records(tmp_path / 'app' / 'data')[0]
+    made = []
+    real = tempfile.TemporaryDirectory
+
+    def spy(*args, **kwargs):
+        made.append(Path(kwargs['dir']))
+        return real(*args, **kwargs)
+    monkeypatch.setattr(tempfile, 'TemporaryDirectory', spy)
+    destination = tmp_path / 'elsewhere' / 'backup.tar.gz'
+    launcher.transfer_records(store.root, destination, restore=False, port=47300)
+    assert made == [(tmp_path / 'app').resolve()] and destination.is_file()
+    assert sorted(p.name for p in (tmp_path / 'elsewhere').iterdir()) == ['backup.tar.gz']
+    assert sorted(p.name for p in (tmp_path / 'app').iterdir()) == ['data']  # the working copy is gone again
 
 
 def test_restore_in_place_keeps_the_previous_records_and_the_saved_key(tmp_path, monkeypatch):

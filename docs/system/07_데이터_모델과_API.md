@@ -1,6 +1,6 @@
 # 데이터 모델과 API
 
-- 문서 ID: SYS-07 · 버전: 3.3 · 최종 수정: 2026-12-07 · 작성: MotionLab 팀
+- 문서 ID: SYS-07 · 버전: 3.5 · 최종 수정: 2026-12-07 · 작성: MotionLab 팀
 - 목적: 저장 구조·요청 경로·응답 필드·소유권 요약.
 - 관련 문서: [문서 안내](00_문서_안내_및_변경_절차.md), [수치·계산식](11_수치와_지표_계산식.md)
 
@@ -46,9 +46,9 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 객체 | 필드·의미 |
 |---|---|
-| Session | id/title/exercise/exercise_detection/input_type/status/progress/stage/created_at/duration_seconds/rep_count/error/quality/filename. exercise는 세 종목 또는 auto(인식 전). exercise_detection: 사용자가 고른 종목이면 null, 모델 인식이면 {exercise, source:model, probabilities{squat,bench_press,deadlift}, confident(최고 확률≥0.6, 스쿼트로 판정하면 ≥0.75; 2026-12-07 이전 기록은 0.6 기준 그대로), seconds, frames, model}, 비교 기록을 따랐으면 {exercise, source:linked}(2026-12-07 이전). 2026-12-07부터 비교로 연결된 기록의 종목이 정해져 있으면 linked(그 종목)를 더함: 같으면 모델 결과+linked, 확실하게 다르면 모델 결과+linked+linked_mismatch:true(두 기록을 비교하지 않음), 확실하지 않으면 {exercise:linked 종목, source:linked, linked, model_exercise, probabilities…}, 인식 실패면 {exercise, source:linked, linked, recognition:failed}. Reference도 같은 두 칸 |
+| Session | id/title/exercise/exercise_detection/input_type/status/progress/stage/created_at/duration_seconds/rep_count/error/quality/filename. exercise는 세 종목 또는 auto(인식 전). exercise_detection: 사용자가 고른 종목이면 null, 모델 인식이면 {exercise, source:model, probabilities{squat,bench_press,deadlift}, confident(최고 확률≥0.6, 스쿼트로 판정하면 ≥0.75; 2026-12-07 이전 기록은 0.6 기준 그대로), seconds, frames, model}, 비교 기록을 따랐으면 {exercise, source:linked}(2026-12-07 이전). 2026-12-07부터 비교로 연결된 기록의 종목이 정해져 있으면 linked(그 종목)를 더함: 같으면 모델 결과+linked, 확실하게 다르면 모델 결과+linked+linked_mismatch:true(두 기록을 비교하지 않음), 확실하지 않으면 {exercise:linked 종목, source:linked, linked, model_exercise, probabilities…}, 인식 실패(운동자 프레임 부족)면 {exercise, source:linked, linked, recognition:failed}, 인식 모델이 없으면 같은 형식에 recognition:unavailable(2026-12-07 재검토 보완). 그 밖의 오류(영상을 읽지 못함·관절 모델 파일 검사 실패)는 비교 연결이 있어도 그 원인으로 분석 실패. Reference도 같은 두 칸 |
 | 상태 | queued, processing, needs_selection, completed, failed, cancelled |
-| Selection | needs_selection일 때 selection{time, width, height, scanned_frames, candidates[{box(0~1 정규화 xyxy), area(가장 큰 후보 대비 비율), plate_near?:true}], plate?{box, score}}. 후보는 큰 순서이고, 2026-12-07부터 그 프레임에서 원판이 확실히 보이면 원판과 가장 가까운 사람이 첫 후보(plate_near)가 되며 plate에 그 원판 상자를 담음. 화면은 첫 후보를 미리 골라 두고 사용자가 확인. 기준값은 SYS-11. 이전 기록에는 plate_near·plate 없음 |
+| Selection | needs_selection일 때 selection{time, width, height, scanned_frames, candidates[{box(0~1 정규화 xyxy), area(가장 큰 후보 대비 비율, 소수 셋째 자리), largest(가장 큰 사람 한 명만 true, 2026-12-07 재검토 보완: 반올림으로 두 사람의 area가 모두 1이 될 수 있음), plate_near?:true}], plate?{box, score}}. 후보는 큰 순서이고, 2026-12-07부터 그 프레임에서 원판이 확실히 보이면 원판과 가장 가까운 사람이 첫 후보(plate_near)가 되며 plate에 그 원판 상자를 담음. 화면은 첫 후보를 미리 골라 두고 사용자가 확인. 기준값은 SYS-11. 이전 기록에는 plate_near·plate 없음, largest가 없는 기록은 area 1을 가장 큰 사람으로 표시 |
 | Analysis | 관절 분석 schema_version=1, engine=rtmpose(원판 분석 v2는 §6), model_version, rules_version, exercise, duration_seconds, fps/source_fps, width/height, valid_frame_ratio, frames, repetitions, feedback, pose3d_status/message, tracking_diagnostics |
 | Frame | time(초), keypoints(COCO17 [x,y,c]), foot_keypoints?(6점), keypoints3d?(H36M17 [x,y,z]), angles, phase, rep_count, quality, tracking_reason |
 | Rep | index(1시작), start/end/duration(초), phases[], quality, metrics(min/max 각도, 스쿼트 min_hip_height) |
@@ -129,7 +129,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 | 자동 기록 | 처음 자동 행 생성 시 load_kg 반영. 기존 행이나 training_video_links 수동 행의 중량·횟수 편집 보호 유지 |
 | 원판 반복 추가 필드 | far_pause(원값, 없으면 null), far_dist_m. 이전 결과는 없음 → far_dist 비교 생략 |
 | 분석 결과 | 원판 업로드 대체: plate 없음 + count_source "joint" + plate_fallback{reason no_plate/no_reps, tracking_ratio, options, model_sha256}, rep_count는 관절 횟수 |
-| 기준 연결 | completed·rep_count 0 기록은 400. plate-report에 ref_issue(no_reps: 기준 반복 없음 → has_ref false, no_plate: 원판 결과 없는 기준) |
+| 기준 연결 | completed·rep_count 0 기록은 400. plate-report에 ref_issue(no_reps: 기준 반복 없음 → has_ref false, no_plate: 원판 결과 없는 기준, exercise_mismatch: 종목이 다른 기준(2026-12-07 재검토 보완, 전에는 no_plate)) |
 | 판정 값 | angle_judgments[pos][metric]에 n·nr(3D 값이 있는 회차 수) |
 | 원판 | count_source joint/plate, pose_rep_count, count_review(status,plate_count,joint_count,joint_added,difference=기록 횟수−관절 횟수,message). 1.5.0부터 count_paths{version,hold_s,plate_seen,plate_reps,plate_counted,joint_added,plate_dropped,tail_until,joint_after_set}(관절 대체 결과에도 진단용으로 남을 수 있음)과 repetitions[].source(plate/joint). plate.repetitions는 원판 경로로 센 반복만, 관절 경로로 센 반복은 repetitions에만. plate_fallback.reason에 person_selection, 이때 tracking_ratio=null 가능 |
 | 원판 대체 이유 | plate_fallback{reason: no_plate·no_reps·person_selection·low_plate_tracking(2026-11-13, 스쿼트 원판 추적<0.8이고 관절 횟수가 더 많음), tracking_ratio, options, model_sha256, plate_count(low_plate_tracking에서 경로 전환 기록 횟수, 1.4.0까지는 원판이 찾은 반복 수)}. 원판 결과 rules_version=team-plate-motionlab-1.5.0 |
@@ -149,7 +149,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 | POST /api/{sessions 또는 references}/{id}/exercise | {exercise: 세 종목}(auto·다른 필드 422). completed/failed/cancelled 기록만 그 종목으로 queued 재분석(exercise_detection은 null로), 분석 중이면 409, 남의 기록 404 |
 | POST /api/{sessions 또는 references}/{id}/plate-options | PlateOptions 본문. completed/failed/cancelled이고 원판 업로드인 기록만 queued로 재분석(운동자 선택 유지). 그 외 409, 원판 아님 400 |
 | GET /api/sessions/{id}/plate-feedback?goal= | 소유자 전용. goal=comparison/consistency/tempo. 상태(ready/running/completed/fallback)·기본 또는 저장 설명·계산 지표·한계·사용량. 생성 요청 없음 |
-| GET/PUT/DELETE /api/ai-key | AI 설명용 OpenAI API 키. GET {source: app(앱에서 입력)·file·env·null, saved, hint(끝 4자리), editable(오프라인판만 true)}. PUT {key}(형식 검사: 공백 없는 20~4096자, 다른 필드 422, 형식 오류 400)로 저장, DELETE로 삭제; 둘 다 오프라인판 전용(그 밖 404). 키는 {data}/.openai-key에만 저장하고 어떤 응답에도 원문을 넣지 않음. 우선순위 앱 입력 → 실행 전 설정, 요청마다 다시 확인 saved는 로컬 키 파일 존재 여부(읽기 실패도 true). 보호/이전/읽기 실패면 warning 재입력 안내, PUT 보호 실패 503. 파일은 Windows 사용자 범위 DPAPI 보호, 평문 기존 파일은 읽을 때 검증 후 보호 형식으로 교체. 422는 입력 원문 없는 고정 안내. 설정 파일·환경 변수 키는 기존 방식 유지. |
+| GET/PUT/DELETE /api/ai-key | AI 설명용 OpenAI API 키. GET {source: app(앱에서 입력)·file·env·null, saved, hint(끝 4자리), editable(오프라인판만 true)}. PUT {key}(형식 검사: 공백 없는 20~4096자, 다른 필드 422, 형식 오류 400)로 저장, DELETE로 삭제; 둘 다 오프라인판 전용(그 밖 404). 키는 {data}/.openai-key에만 저장하고 어떤 응답에도 원문을 넣지 않음. 우선순위 앱 입력 → 실행 전 설정, 요청마다 다시 확인 saved는 로컬 키 파일 존재 여부(읽기 실패도 true, 삭제 버튼용). 저장한 키를 쓰는 중인지는 source가 app인지로 판단(화면은 이때만 "저장된 키" 표시). 보호/읽기 실패면 warning 재입력 안내, PUT 보호 실패 503. 파일은 Windows 사용자 범위 DPAPI 보호, 평문 기존 파일은 읽을 때 검증 후 보호 형식으로 교체. 2026-12-07 재검토 보완(12-07 저녁 공개본부터): 교체에 실패해도 정상 키는 source app으로 계속 쓰고 읽을 때마다 다시 교체를 시도하며, 그동안 warning으로 알림(전에는 키를 버리고 재입력 안내). 422는 입력 원문 없는 고정 안내. 설정 파일·환경 변수 키는 기존 방식 유지. |
 | POST /api/sessions/{id}/plate-feedback {goal} | 생성 요청. 저장본 있으면 재사용. 키 없음·예산·소유자 하루 5회·시도 3회·30초 대기·동시 생성 제한(전체 4건 busy, 소유자당 1건 owner_busy) 시 code로 응답. 반복 1회이고 차이 카드가 없으면 too_little(생성 안 함) |
 | 응답·저장 세부 | report.omitted_findings(템포 목적에서 뺀 자세 카드 수). 공급자 입력 facts에 directions·direction_words(허용 방향). 검사 탈락 사유 direction·new_observation·prescription 추가. 모델에 닿지 않은 실패(HTTP 오류 응답·연결 불가·키 없음)는 feedback_spend 예약을 0으로 환불, 시간 초과는 유지. 캐시 키 VERSION motionlab-2·프롬프트 plate-synthesis-4: 이전에 저장된 AI 설명은 기본 설명으로 보이고 다시 생성 가능(삭제하지 않음) |
 | 저장 | {data}/feedback/feedback.sqlite3: feedback(key,session,state), feedback_spend(월 예약·실사용 추정), feedback_owner(owner,day,count). 기록 삭제 시 feedback 행 삭제, 지출 행 유지 |
@@ -209,6 +209,8 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 3.5 | 2026-12-07 | /api/ai-key 이전 형식 키 유지의 적용 시점을 12-07 저녁 공개본으로 표기 |
+| 3.4 | 2026-12-07 | 앱 코드 재검토 보완: exercise_detection recognition:unavailable과 그 밖 오류의 실패 처리, Selection 후보 largest, ref_issue exercise_mismatch, /api/ai-key saved·source 의미와 이전 형식 키 유지 |
 | 3.3 | 2026-12-07 | gpu_ms/cpu_ms 매 실행 측정값이 12-07 오후 공개본부터임을 명시 |
 | 3.2 | 2026-12-07 | 인물 선택 selection 형식과 원판 가까운 첫 후보(plate_near·plate), 자동 인식 스쿼트 0.75 기준과 비교 기록 종목 확인(linked·linked_mismatch·model_exercise·recognition), gpu_ms/cpu_ms가 다음 최종본부터 매 실행 측정값 |
 | 3.1 | 2026-12-07 | count_model.sha256·키 DPAPI 저장/이전·warning·503·422 원문 비노출 |

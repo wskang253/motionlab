@@ -27,7 +27,8 @@ DIST = WORK / "offline-dist"
 CUDA = False
 MODEL_FILES = ["manifest.json", "yolox-tiny.onnx", "rtmpose-m-halpe26.onnx", "plate/plate_tiny.onnx", "stgcn/stgcn_tcn_kalman_fold_0.onnx",
                "videopose3d/videopose3d_h36m_243.onnx", "videopose3d/LICENSE", "licenses"]
-# Next to the EXE: double-click backup into Documents\MotionLab 기록 백업, drop a backup file on the restore one.
+# Next to the EXE: double-click backup into <user folder>\MotionLab 기록 백업 (not Documents, which OneDrive often syncs;
+# review 2026-12-07), drop a backup file on the restore one.
 RECORD_TOOLS = {"기록_백업.cmd": "--backup-records", "기록_복원.cmd": '--restore-records "%~1" --replace-current'}
 
 
@@ -116,13 +117,14 @@ def build_exe():
         "   회원가입·로그인은 없습니다. 이 PC를 쓰는 사람은 모두 같은 기록을 봅니다.\r\n"
         "3. 끝내려면 검은 창을 닫습니다. 창을 닫으면 화면도 멈춥니다.\r\n"
         "4. 기록은 %LOCALAPPDATA%\\MotionLabOffline\\data 에 저장됩니다. 백업·복원 전에는 검은 실행 창을 닫으세요.\r\n"
-        "   백업: 기록_백업.cmd를 두 번 클릭하면 문서\\MotionLab 기록 백업 폴더에 날짜가 붙은 백업 파일이 생깁니다.\r\n"
+        "   백업: 기록_백업.cmd를 두 번 클릭하면 C:\\Users\\(사용자 이름)\\MotionLab 기록 백업 폴더에 날짜가 붙은 백업 파일이\r\n"
+        "   생깁니다. OneDrive가 동기화하는 문서·바탕화면 폴더 밖이라 PC 밖으로 올라가지 않습니다. USB 등에 복사해 보관하세요.\r\n"
         "   복원: 백업 파일을 기록_복원.cmd 위로 끌어다 놓고 Y를 누릅니다. 지금 기록은 지우지 않고\r\n"
         "   data-before-restore-날짜 폴더로 남겨 둡니다. 다른 PC로 옮길 때도 같은 방법을 씁니다.\r\n"
         "   백업에는 API 키가 포함되지 않으며 새 PC에서 다시 입력합니다. data 폴더 복사는 같은 PC·같은 경로로 되돌릴 때만 씁니다.\r\n"
         "   명령으로 하려면 이 폴더에서 PowerShell을 열고: .\\MotionLabOffline.exe --backup-records D:\\MotionLab-backup.tar.gz\r\n"
         "   새 폴더에 복원: .\\MotionLabOffline.exe --restore-records D:\\MotionLab-backup.tar.gz --data D:\\MotionLab-restored\r\n"
-        "   웹사이트로 보내거나 동기화하지 않습니다. 영상은 500개까지 보관합니다.\r\n"
+        "   웹사이트로 보내거나 동기화하지 않습니다. OneDrive 폴더를 백업 위치로 직접 고르면 경고합니다. 영상은 500개까지 보관합니다.\r\n"
         "5. AI 설명은 인터넷과 OpenAI API 키가 있을 때만 만들어집니다. 결과 화면 AI 설명 버튼 옆 'API 키 입력'에서 넣으면\r\n"
         "   이 PC의 기록 폴더에 저장됩니다(화면에는 끝 4자리만 표시).\r\n"
         "6. 서명되지 않은 프로그램이라 Windows가 경고하면 '추가 정보 → 실행'을 누릅니다.\r\n"

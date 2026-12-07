@@ -28,6 +28,16 @@ class AnalysisCancelled(RuntimeError):
     pass
 
 
+class RecognitionFailed(ValueError):
+    """detect_exercise saw too few frames of the person to tell the exercise. With a compared record, only this (and
+    RecognitionUnavailable) falls back to that record's exercise; a damaged model file or an unreadable video still fails
+    the analysis with its own message (review 2026-12-07: every ValueError used to read "이 영상만으로는 알아보지 못함")."""
+
+
+class RecognitionUnavailable(ValueError):
+    """No exercise recognition model (MOTIONLAB_STGCN=off or the file is not installed)."""
+
+
 @dataclass
 class PosePrefix:
     """The poses `detect_exercise` already computed for the first analysed frames of one video, and the tracker after the
@@ -63,7 +73,7 @@ def recognition_confident(exercise: str, probability: float) -> bool:
     return probability >= DETECT_UNSURE_BY_EXERCISE.get(exercise, DETECT_UNSURE)
 
 
-def with_linked(own: dict | None, linked: str | None) -> dict | None:
+def with_linked(own: dict | None, linked: str | None, *, unavailable: bool = False) -> dict | None:
     """RV-10 (2026-12-07, user decision): an 'auto' upload compared with a record whose exercise is decided.
 
     Each video is recognised by itself first (its poses are taken over by the analysis, so little time is added):
@@ -72,11 +82,13 @@ def with_linked(own: dict | None, linked: str | None) -> dict | None:
       is kept as model_exercise), as before 12-07;
     * a sure answer that differs: this video keeps its own exercise and is marked linked_mismatch. The two videos are then
       not compared; the screen shows both exercises and offers 종목 바꾸기 (no wrong comparison is confirmed silently).
-    `own` is detect_exercise()'s result with source 'model', or None when it failed; None is returned only without either."""
+    `own` is detect_exercise()'s result with source 'model', or None when it failed (RecognitionFailed) or no model is
+    installed (`unavailable`, recognition 'unavailable'); None is returned only without either."""
     if not linked:
         return own
     if own is None:
-        return {"exercise": linked, "source": "linked", "linked": linked, "recognition": "failed"}
+        return {"exercise": linked, "source": "linked", "linked": linked,
+                "recognition": "unavailable" if unavailable else "failed"}
     if own["exercise"] == linked:
         return {**own, "linked": linked}
     if own.get("confident"):
@@ -89,10 +101,11 @@ def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lamb
                     is_cancelled: Callable[[], bool] = lambda: False, *, engine=None, target: dict | None = None,
                     keep: list | None = None) -> dict:
     """Guess the exercise of an upload from its first seconds. Returns {exercise, probabilities, confident, seconds, frames,
-    model}; raises ValueError when too few frames show the person (the user then picks the exercise). With `keep` (a list),
-    a PosePrefix of the computed poses is appended for `analyze_video(prefix=...)`."""
+    model}; raises RecognitionFailed when too few frames show the person (the user then picks the exercise),
+    RecognitionUnavailable without the model, and ValueError for an unreadable video or a model file that fails its
+    check. With `keep` (a list), a PosePrefix of the computed poses is appended for `analyze_video(prefix=...)`."""
     if not stgcn.available():
-        raise ValueError("종목 자동 인식 모델이 없어 종목을 알아낼 수 없습니다. 종목을 직접 골라 다시 분석해 주세요.")
+        raise RecognitionUnavailable("종목 자동 인식 모델이 없어 종목을 알아낼 수 없습니다. 종목을 직접 골라 다시 분석해 주세요.")
     engine = engine or get_engine()
     if not engine.ensure_loaded():
         raise ModelUnavailable(engine.status())
@@ -135,7 +148,7 @@ def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lamb
             if (first is not None and timestamp - first >= DETECT_SECONDS) or timestamp >= DETECT_SCAN_LIMIT:
                 break
         if seen < DETECT_MIN_FRAMES or not model._windows:
-            raise ValueError("영상 앞부분에서 운동자를 충분히 찾지 못해 종목을 자동으로 알아내지 못했습니다. 종목을 직접 골라 다시 분석해 주세요.")
+            raise RecognitionFailed("영상 앞부분에서 운동자를 충분히 찾지 못해 종목을 자동으로 알아내지 못했습니다. 종목을 직접 골라 다시 분석해 주세요.")
         probabilities = model.action()
         exercise = max(probabilities, key=probabilities.get)
         if keep is not None:

@@ -157,17 +157,20 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 return
         reuse: dict[str, Any] = {}  # the recognition's poses for the first seconds, taken over by the analysis (PosePrefix)
         if job["exercise"] == "auto":  # 종목 자동 인식, checked against the compared record's decided exercise (RV-10)
-            from .analysis import detect_exercise, with_linked
+            from .analysis import RecognitionFailed, RecognitionUnavailable, detect_exercise, with_linked
             linked = await asyncio.to_thread(store.linked_exercise, session_id)
             kept: list = []
+            missing = False
             try:
                 own = {**await asyncio.to_thread(detect_exercise, path, progress, cancelled, target=target, keep=kept),
                        "source": "model"}
-            except ValueError:
+            except (RecognitionFailed, RecognitionUnavailable) as error:
+                # Too few frames of the person, or no recognition model: the compared record's exercise is used, as before.
+                # Any other error (unreadable video, a model file failing its check) fails the analysis with its own message.
                 if not linked:
                     raise
-                own = None  # too few frames of the person: the compared record's exercise is used, as before
-            detection = with_linked(own, linked)
+                own, missing = None, isinstance(error, RecognitionUnavailable)
+            detection = with_linked(own, linked, unavailable=missing)
             reuse = {"prefix": kept[0]} if kept else {}
             if cancelled() or not await asyncio.to_thread(store.set_exercise, session_id, generation, detection["exercise"], detection):
                 return
@@ -544,8 +547,10 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 plate_locks.pop(key, None)
         revision = hashlib.sha256(json.dumps(key[2:]).encode()).hexdigest()
         if kind == "report" and link and not usable and link.get("status") == "completed":
-            # Linked, finished, but no plate result (a joint fallback or an old joint record): say why it is not compared.
-            result = {**result, "ref_issue": "no_plate"}
+            # Linked and finished but not compared: another exercise (RV-10; review 2026-12-07, it used to read no_plate),
+            # or no plate result (a joint fallback or an old joint record).
+            issue = "exercise_mismatch" if link["exercise"] != row["exercise"] else "no_plate"
+            result = {**result, "ref_issue": issue}
         return result, revision, link
     app.state.plate_pair = plate_pair
 
@@ -572,7 +577,7 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
     # PLATE_OPENAI_KEY_FILE, and never returned: the screens only see where it comes from and its
     # last four characters. Saving/removing is offline-only (a shared server must not take a visitor's key).
     from .plate_vendor.llm_feedback.provider import SAVED_KEY, delete_key, key_hint, key_source, load_key, save_key, saved_key_unreadable
-    from .key_store import KeyProtectionError
+    from .key_store import KeyProtectionError, legacy as key_legacy
     saved_key_path = store.root / SAVED_KEY
 
     def key_status():
@@ -581,6 +586,9 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 "editable": bool(getattr(app.state, "offline", False))}
         if saved_key_unreadable(saved_key_path):
             result['warning'] = '저장된 API 키를 이 Windows 사용자에서 읽을 수 없어요. 키를 다시 입력해 주세요.'
+        elif source == 'app' and key_legacy(saved_key_path):
+            # Review 2026-12-07: an old plaintext key whose protection failed is still used (key_store.read).
+            result['warning'] = '이전 방식으로 저장된 키를 보호 형식으로 바꾸지 못했어요. 키는 그대로 쓰고 다음에 다시 바꿔요. 계속 보이면 저장한 키를 삭제하고 다시 입력해 주세요.'
         return result
 
     def require_offline_key_edit():

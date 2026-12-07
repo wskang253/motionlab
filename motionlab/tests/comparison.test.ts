@@ -21,7 +21,7 @@ test('outside a repetition or manual mode uses bounded time offset',()=>{
  assert.deepEqual(comparisonTime(3,mine,expert,0,false,30),{time:20,method:'time'});
  assert.deepEqual(comparisonTime(3,mine,null,0,true,0),{time:0,method:'waiting'});
 });
-import {linkedLabels,normalizeLinked,ownSessionOptions,seoulDate,sessionOptionLabel} from '../src/components/compare/reference.ts';
+import {crossedExercise,linkedLabels,normalizeLinked,ownSessionOptions,seoulDate,sessionOptionLabel} from '../src/components/compare/reference.ts';
 import type {Session} from '../src/lib/types.ts';
 const record=(id:string,patch:Partial<Session>={}):Session=>({id,title:`기록 ${id}`,exercise:'squat',input_type:'upload',status:'completed',progress:100,stage:'',created_at:'2026-10-20T03:00:00Z',duration_seconds:12,rep_count:5,error:null,quality:.9,filename:'a.mp4',...patch});
 test('seoul date crosses midnight in Asia/Seoul',()=>{
@@ -41,6 +41,14 @@ test('detail responses from all three routes normalise to one shape',()=>{
  assert.equal(normalizeLinked({session:s,analysis:null,video_url:'/v'})?.id,'s1');
  const r=normalizeLinked({reference:{id:'r1',title:'',exercise:'squat',status:'completed',created_at:'2026-10-01T00:00:00Z'},analysis:null,video_url:'/r'});
  assert.equal(r?.kind,'reference');assert.equal(r?.title,'스쿼트');assert.equal(normalizeLinked({}),null);
+ assert.equal(r?.exercise,'squat');
+});
+test('a linked record of another decided exercise is not compared (review 12-07)',()=>{
+ assert.equal(crossedExercise({exercise:'deadlift'},'squat'),'deadlift');
+ assert.equal(crossedExercise({exercise:'squat'},'squat'),null);
+ assert.equal(crossedExercise({exercise:'auto'},'squat'),null);   // still being recognised
+ assert.equal(crossedExercise({exercise:'deadlift'},'auto'),null);
+ assert.equal(crossedExercise({},'squat'),null);assert.equal(crossedExercise(null,'squat'),null);
 });
 test('labels: own earlier record is PAST, later is MY RECORD, references stay 기준',()=>{
  const current={created_at:'2026-10-20T03:00:00Z'};

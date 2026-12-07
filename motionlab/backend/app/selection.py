@@ -101,7 +101,7 @@ def scan_people(path: Path, engine, is_cancelled: Callable[[], bool] = lambda: F
     """Selection request when the first seconds show two or more comparable people, else None.
 
     Returns {time, width, height, scanned_frames, candidates: [{box: normalised xyxy, area: share of the largest,
-    plate_near?: true}], plate?: {box, score}} for the earliest such frame: the chosen box seeds the tracker from the first
+    largest: bool (exactly one), plate_near?: true}], plate?: {box, score}} for the earliest such frame: the chosen box seeds the tracker from the first
     analysed frame, so it must come from as early as possible. Candidates are ordered largest first, except that the person
     at a confidently detected plate in that frame comes first (2026-12-07, user decision): the picker preselects the first
     candidate, the user still confirms. `plates` (image -> plate_boxes rows) exists for tests."""
@@ -137,8 +137,9 @@ def scan_people(path: Path, engine, is_cancelled: Callable[[], bool] = lambda: F
         areas, scale = areas_of(boxes), np.array([width, height, width, height], dtype=np.float64)
         normal = lambda box: [round(float(v), 5) for v in np.clip(np.asarray(box[:4], dtype=np.float64) / scale, 0, 1)]
         selection = {"time": round(float(time), 3), "width": width, "height": height, "scanned_frames": scanned,
+                     # `largest` marks exactly one person (boxes come largest first): the rounded area can reach 1 twice
                      "candidates": [{"box": normal(boxes[i]), "area": round(float(areas[i] / areas.max()), 3),
-                                     **({"plate_near": True} if i == near else {})} for i in order]}
+                                     "largest": i == 0, **({"plate_near": True} if i == near else {})} for i in order]}
         if near is not None:
             plate = min(found, key=lambda p: plate_gap(boxes[near], [p]))
             selection["plate"] = {"box": normal(plate), "score": round(plate[4], 3)}

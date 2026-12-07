@@ -1,8 +1,14 @@
-import {exerciseName,type Analysis,type Reference,type Session} from '../../lib/types.ts';
+import {exerciseName,type Analysis,type Exercise,type ExerciseChoice,type Reference,type Session} from '../../lib/types.ts';
 
 /** What the comparison is linked to: an uploaded reference video or one of my own analysed sessions. */
 export type LinkedKind='reference'|'session';
-export type Linked={kind:LinkedKind;id:string;title:string;status:Session['status'];stage?:string;progress?:number;error?:string|null;created_at:string;duration_seconds?:number;rep_count?:number|null;analysis:Analysis|null;video_url:string};
+export type Linked={kind:LinkedKind;id:string;title:string;exercise?:ExerciseChoice;status:Session['status'];stage?:string;progress?:number;error?:string|null;created_at:string;duration_seconds?:number;rep_count?:number|null;analysis:Analysis|null;video_url:string};
+/** The linked record's exercise when both records are decided and differ (RV-10: a sure recognition that differed, or a changed
+ * exercise), else null. Such a pair is never compared side by side (review 2026-12-07: PlateReport already did this, the joint
+ * comparison did not). */
+export function crossedExercise(linked:Pick<Linked,'exercise'>|null|undefined,mine:ExerciseChoice):Exercise|null{
+ const other=linked?.exercise;return other&&other!=='auto'&&mine!=='auto'&&other!==mine?other:null;
+}
 type DetailResponse={kind?:LinkedKind;record?:Session|Reference;reference?:Reference;session?:Session;analysis?:Analysis|null;video_url?:string};
 
 /** 'YYYY-MM-DD' of an ISO timestamp in Asia/Seoul ('' when unparsable). */
@@ -26,7 +32,7 @@ export function normalizeLinked(data:DetailResponse,hint?:LinkedKind):Linked|nul
  const kind:LinkedKind|undefined=data.kind??(data.reference?'reference':data.session?'session':hint);
  const record=data.record??data.reference??data.session;if(!record||!kind)return null;
  const r=record as Partial<Session&Reference>;
- return {kind,id:record.id,title:record.title||exerciseName(record.exercise),status:record.status,stage:r.stage,progress:r.progress,error:r.error,created_at:record.created_at,duration_seconds:r.duration_seconds,rep_count:r.rep_count,analysis:data.analysis??null,video_url:data.video_url??''};
+ return {kind,id:record.id,title:record.title||exerciseName(record.exercise),exercise:record.exercise,status:record.status,stage:r.stage,progress:r.progress,error:r.error,created_at:record.created_at,duration_seconds:r.duration_seconds,rep_count:r.rep_count,analysis:data.analysis??null,video_url:data.video_url??''};
 }
 /** Panel title and role badge for the linked side. */
 export function linkedLabels(linked:Pick<Linked,'kind'|'title'|'created_at'>|null,current:Pick<Session,'created_at'>,pendingKind?:LinkedKind):{name:string;role:string;short:string}{

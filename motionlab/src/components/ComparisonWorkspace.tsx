@@ -9,7 +9,7 @@ import {api,holdMediaUrl,upload,type HeldUrl} from '../lib/client';
 import {repetitionTime,startOffset,syncTime} from '../lib/comparison';
 import {PRIMARY} from '../lib/dtw';
 import {useTheme,useThemeTokens} from '../lib/theme';
-import {decidedExercise,nearestFrame,statusName,type Analysis,type PersonSelection,type Reference,type Repetition,type Session} from '../lib/types';
+import {decidedExercise,exerciseName,nearestFrame,statusName,type Analysis,type PersonSelection,type Reference,type Repetition,type Session} from '../lib/types';
 import {PersonPicker} from './PersonPicker';
 import {AngleCurves} from './compare/AngleCurves';
 import {Pose3D,type PoseView} from './Pose3D';
@@ -25,7 +25,7 @@ import {SummaryStrip} from './compare/SummaryStrip';
 import {PlaybackBar} from './compare/PlaybackBar';
 import {RepPairPicker} from './compare/RepPairPicker';
 import {JOINTS,METHOD_TEXT,cellAspect,clampTo,meanTempoRatio,type MappedMethod,type Range,type SyncMethod,type ViewMode} from './compare/shared';
-import {linkedLabels,normalizeLinked,ownSessionOptions,sessionOptionLabel,type Linked,type LinkedKind} from './compare/reference';
+import {crossedExercise,linkedLabels,normalizeLinked,ownSessionOptions,sessionOptionLabel,type Linked,type LinkedKind} from './compare/reference';
 import {SmoothingToggle,useSmoothing} from './ui/SmoothingToggle';
 
 /** Linked record via /sessions/{id}/reference-detail; older backends (or a stale link) fall back to the record's own detail route. */
@@ -87,7 +87,9 @@ export function ComparisonWorkspace({session,analysis,videoUrl,initialReferenceI
  useEffect(()=>{if(confirmDelete){confirmOpened.current=true;cancelRef.current?.focus();}else if(confirmOpened.current){confirmOpened.current=false;(trashRef.current??selectRef.current)?.focus();}},[confirmDelete]);
  // ~15Hz UI clock; the loop check runs every animation frame so short phases do not overshoot.
  useEffect(()=>{if(!playing||!mineEl)return;let raf=0,last=0;const tick=(now:number)=>{const r=loopRef.current;if(r&&r.end-r.start>.05&&mineEl.currentTime>=r.end)mineEl.currentTime=r.start;if(now-last>65){setTime(mineEl.currentTime);last=now;}raf=requestAnimationFrame(tick);};raf=requestAnimationFrame(tick);return()=>cancelAnimationFrame(raf);},[playing,mineEl]);
- const expertAnalysis=expert?.analysis??null,reps=analysis?.repetitions??NO_REPS,expertReps=expertAnalysis?.repetitions??NO_REPS;
+ // A linked record analysed as another exercise is shown but never compared (its analysis is left out, the note explains).
+ const crossed=expert&&expert.id===referenceId?crossedExercise(expert,session.exercise):null;
+ const expertAnalysis=crossed?null:expert?.analysis??null,reps=analysis?.repetitions??NO_REPS,expertReps=expertAnalysis?.repetitions??NO_REPS;
  const mineIndex=reps.length?Math.min(mineRep,reps.length-1):-1;
  
  const best=null,auto=expertChoice===null||expertChoice>=expertReps.length,expertRep=auto?Math.min(Math.max(0,mineIndex),Math.max(0,expertReps.length-1)):expertChoice;
@@ -182,6 +184,7 @@ export function ComparisonWorkspace({session,analysis,videoUrl,initialReferenceI
   <span className="cmp-sr" aria-live="polite">{announce}</span>
   <div className="cmp-status">{uploading?<span className="cmp-upload"><Loader2 size={15} className="spin" aria-hidden="true"/>기준 영상 올리는 중 {uploadProgress}%<i className="cmp-upload-bar" role="progressbar" aria-label="기준 영상 업로드 진행률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><b style={{width:`${uploadProgress}%`}}/></i><button type="button" className="cmp-link" onClick={()=>abort.current?.()}><X size={14} aria-hidden="true"/>업로드 취소</button></span>:busy?<span><Loader2 size={15} className="spin" aria-hidden="true"/>처리 중</span>:working?<span><Loader2 size={15} className="spin" aria-hidden="true"/>{other} 영상 분석 중 · {expert?.stage||statusName(expert!.status)}{expert?.progress?` ${Math.round(expert.progress)}%`:''}</span>:null}</div>
   {choosing&&<div className="cmp-pick">{pick?.id===choosing.id&&!pick.error?<PersonPicker compact kind={choosing.kind} id={choosing.id} videoUrl={pick.video_url} selection={pick.selection} onChosen={stale=>{setPick(null);if(!stale)setExpert(e=>e&&e.id===choosing.id?{...e,status:'queued'}:e);setReload(n=>n+1);}}/>:pick?.id===choosing.id?<div className="cmp-error" role="alert"><TriangleAlert size={17} aria-hidden="true"/><span>{own?'비교할 내 기록':'기준 영상'}의 사람 후보를 불러오지 못했어요. {pick.error}</span><button type="button" className="cmp-link" onClick={()=>{setPick(null);setReload(n=>n+1);}}>다시 불러오기</button></div>:<span className="cmp-pick-loading"><Loader2 size={15} className="spin" aria-hidden="true"/>{own?'비교할 내 기록':'기준 영상'}에 여러 사람이 보여요. 사람 후보를 불러오는 중</span>}</div>}
+  {crossed&&<div className="cmp-error" role="status"><TriangleAlert size={17} aria-hidden="true"/><span>연결한 기록은 {exerciseName(crossed)}, 이 기록은 {exerciseName(session.exercise)}(으)로 분석돼 종목이 달라 비교하지 않아요. 다른 비교 대상을 고르거나 종목을 바꿔 다시 분석해 주세요.</span></div>}
   {error&&<div className="cmp-error" role="alert"><TriangleAlert size={17} aria-hidden="true"/><span>{error}</span><button type="button" className="cmp-icon" aria-label="오류 메시지 닫기" onClick={()=>setError('')}><X size={15}/></button></div>}
   <CompareToolbar mode={mode} onMode={setMode} sync={syncMethod} onSync={setSyncMethod} method={method} fallback={fallback}>
    <PlaybackBar unlinked={!linked} playing={playing} disabled={!videoUrl} time={time} duration={duration} speed={speed} reps={reps} loopRange={loopRange} onToggle={()=>void togglePlay()} onStep={step} onSpeed={setSpeed} onSeek={seek}/>

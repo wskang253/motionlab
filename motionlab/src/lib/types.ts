@@ -5,10 +5,11 @@ export type ExerciseChoice = Exercise | 'auto';
 /** Automatic recognition result: 'model' = team ST-GCN/TCN action head over the first seconds (probabilities per exercise),
   'linked' = followed the compared record's exercise. null when the user chose the exercise.
   Compared with a decided record (RV-10, 2026-12-07): `linked` is its exercise; a sure own answer that differs keeps the
-  own exercise with linked_mismatch (the two are not compared); an unsure guess that was not used is model_exercise. */
+  own exercise with linked_mismatch (the two are not compared); an unsure guess that was not used is model_exercise.
+  recognition: 'failed' = too few frames of the person, 'unavailable' = no recognition model installed (review 12-07). */
 export type ExerciseDetection = {exercise: Exercise; source: 'model' | 'linked'; probabilities?: Record<Exercise, number>;
   confident?: boolean; seconds?: number; frames?: number; model?: string;
-  linked?: Exercise; linked_mismatch?: boolean; model_exercise?: Exercise; recognition?: 'failed'};
+  linked?: Exercise; linked_mismatch?: boolean; model_exercise?: Exercise; recognition?: 'failed' | 'unavailable'};
 export type Session = {
   plate_options?: PlateOptions | null;
   id: string; title: string; exercise: ExerciseChoice; exercise_detection?: ExerciseDetection | null; input_type: 'upload' | 'webcam';
@@ -26,9 +27,10 @@ export type PoseFrame = {
   angles: Record<string, number>; quality: number; keypoints3d?: number[][]; foot_keypoints?: number[][]; target?: LiveTarget;
   camera?: LiveCamera };
 /** needs_selection (CONTRACT.md): the first seconds show several comparable people. Boxes are [x1,y1,x2,y2] normalised 0..1 of the
- * video; area is the share of the largest box (1 = largest); candidates are sorted by area, index 0 = largest. */
-/** `area`: share of the largest candidate. `plate_near`: the person at the detected plate (offered first, preselected). */
-export type PersonCandidate = { box: number[]; area: number; plate_near?: boolean };
+ * video. Candidates are sorted largest first, except that the person at a detected plate comes first (2026-12-07).
+ * `area`: share of the largest box, rounded to 3 decimals. `largest`: the largest person (exactly one; absent in selections made
+ * before the 12-07 review). `plate_near`: the person at the detected plate (offered first, preselected). */
+export type PersonCandidate = { box: number[]; area: number; largest?: boolean; plate_near?: boolean };
 export type PersonSelection = { time: number; width: number; height: number; scanned_frames: number; candidates: PersonCandidate[];
   plate?: { box: number[]; score: number } | null };
 /** The person chosen by the owner (candidate index into the selection) and followed by the analysis. */

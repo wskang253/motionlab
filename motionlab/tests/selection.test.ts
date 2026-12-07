@@ -25,6 +25,10 @@ test('candidate labels and horizontal position',()=>{
  assert.equal(candidateLabel(1,{area:1}),'2번 사람 (가장 크게 보임)');
  assert.equal(candidateLabel(0,{area:1,plate_near:true}),'1번 사람 (원판과 가장 가까움 · 가장 크게 보임)');
  assert.equal(candidateLabel(0,{area:1}),'1번 사람 (가장 크게 보임)');
+ // review 12-07: the server marks exactly one `largest`; two areas rounded to 1 no longer both read "가장 크게 보임"
+ assert.equal(candidateLabel(0,{area:1,largest:false,plate_near:true}),'1번 사람 (원판과 가장 가까움)');
+ assert.equal(candidateLabel(1,{area:1,largest:true}),'2번 사람 (가장 크게 보임)');
+ assert.equal(candidateLabel(1,{area:.5,largest:true}),'2번 사람 (가장 크게 보임)');
  assert.equal(boxSide([0,0,.2,1]),'화면 왼쪽');assert.equal(boxSide([.4,0,.6,1]),'화면 가운데');assert.equal(boxSide([.8,0,1,1]),'화면 오른쪽');assert.equal(boxSide([]),'');
 });
 test('liveTargetCopy: per-exercise start pose, lost wording, nobody in view',()=>{

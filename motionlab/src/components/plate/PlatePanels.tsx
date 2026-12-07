@@ -24,7 +24,7 @@ const angleText=(p:PlateAnalysis,geo?:PlateGeo|null)=>{const reliable=geo?geo.an
 /** Exercise chip: chosen by the user, or 종목 자동 인식 (team model probability, or followed the compared record). */
 function exerciseChip(exercise:Exercise,detection?:ExerciseDetection|null){
  if(!detection)return `선택한 종목 · ${exerciseName(exercise)}`;
- if(detection.source==='linked')return `자동 인식 · ${exerciseName(exercise)} (비교 영상 종목을 따름${detection.model_exercise?` · 이 영상만으로는 ${exerciseName(detection.model_exercise)}로 확실하지 않음`:detection.recognition==='failed'?' · 이 영상만으로는 알아보지 못함':''})`;
+ if(detection.source==='linked')return `자동 인식 · ${exerciseName(exercise)} (비교 영상 종목을 따름${detection.model_exercise?` · 이 영상만으로는 ${exerciseName(detection.model_exercise)}로 확실하지 않음`:detection.recognition==='failed'?' · 이 영상만으로는 알아보지 못함':detection.recognition==='unavailable'?' · 인식 모델이 없어 확인하지 못함':''})`;
  const p=detection.probabilities?.[exercise];
  return `자동 인식 · ${exerciseName(exercise)}${p!=null?` ${Math.round(p*100)}%`:''}${detection.confident===false?' · 확실하지 않음':''}`;
 }

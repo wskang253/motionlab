@@ -108,7 +108,7 @@ export const USAGE:UsagePage[]=[
   {h:'저장 위치',id:'data-where',list:['%LOCALAPPDATA%\\MotionLabOffline\\data','파일 탐색기 주소창에 위 경로를 붙여 넣으면 열려요','영상은 500개까지 보관해요']},
   {h:'백업 · 옮기기',id:'data-backup',steps:[
    {t:'앱 끄기',d:'검은 실행 창을 닫아요.'},
-   {t:'백업',d:'앱 폴더의 기록_백업.cmd를 두 번 클릭해요. 문서\\MotionLab 기록 백업 폴더에 날짜가 붙은 백업 파일이 생겨요.'},
+   {t:'백업',d:'앱 폴더의 기록_백업.cmd를 두 번 클릭해요. C:\\Users\\(사용자 이름)\\MotionLab 기록 백업 폴더에 날짜가 붙은 백업 파일이 생겨요. OneDrive 동기화 폴더 밖이에요.'},
    {t:'복원 · 다른 PC로',d:'백업 파일을 기록_복원.cmd 위로 끌어다 놓고 Y를 눌러요. 지금 기록은 지우지 않고 data-before-restore-날짜 폴더로 남겨 둬요.'},
   ]},
   {h:'알아 둘 점',id:'data-notes',list:['이 PC를 쓰는 사람은 모두 같은 기록을 봐요','앱 폴더를 지워도 데이터 폴더는 남아 있어요','API 키는 백업에 들어가지 않아요. 새 PC에서는 다시 입력해요','data 폴더 복사는 같은 PC·같은 경로로 되돌릴 때만 써요']},

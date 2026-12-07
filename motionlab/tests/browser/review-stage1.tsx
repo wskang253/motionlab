@@ -26,7 +26,7 @@ function renderHeader(mine:number,reference:number,joints:number,refJoints:numbe
 }
 /** Upload person choice (2026-12-07): with plate_near the server put the person at the plate first; without, largest first. */
 function renderPicker(atPlate:boolean,real?:{selection:PersonSelection;videoUrl:string}){
- const near={box:[.2,.3,.4,.9],area:.62,...(atPlate?{plate_near:true}:{})},large={box:[.55,.1,.95,.95],area:1};
+ const near={box:[.2,.3,.4,.9],area:.62,largest:false,...(atPlate?{plate_near:true}:{})},large={box:[.55,.1,.95,.95],area:1,largest:true};
  const selection:PersonSelection=real?.selection??{time:.5,width:1280,height:720,scanned_frames:2,candidates:atPlate?[near,large]:[large,near],...(atPlate?{plate:{box:[.15,.6,.25,.8],score:.9}}:{})};
  flushSync(()=>headerRoot.render(<PersonPicker key={String(atPlate)+(real?.videoUrl??'')} kind="session" id="synthetic" videoUrl={real?.videoUrl??''} selection={selection} onChosen={()=>{}}/>));
 }
@@ -34,11 +34,13 @@ function renderPicker(atPlate:boolean,real?:{selection:PersonSelection;videoUrl:
 function renderCrossed(){
  flushSync(()=>headerRoot.render(<PlateReferencePicker referenceId={null} choices={[]} linked={null} hasPlateRef={false} options={DEFAULT_PLATE} onOptions={()=>{}} uploading={null} error="" onLink={()=>{}} onUpload={()=>{}} onAbort={()=>{}} onRetry={()=>{}} onChosen={()=>{}} crossed={{other:'deadlift',mine:'squat'}}/>));
 }
-function renderKeyPanel(){
+/** `env`: the unreadable saved file sits next to a key set before start (review 12-07: that key is not "저장된 키"). */
+function renderKeyPanel(env=false){
+ document.getElementById('key-panel')?.remove();
  const element=document.createElement('div');element.id='key-panel';document.body.append(element);
  window.fetch=async input=>{
   const url=String(input);
-  if(url.includes('/api/ai-key'))return Response.json({source:null,saved:true,hint:null,editable:true,warning:'저장된 API 키를 이 Windows 사용자에서 읽을 수 없어요. 키를 다시 입력해 주세요.'});
+  if(url.includes('/api/ai-key'))return Response.json({source:env?'env':null,saved:true,hint:env?'…abcd':null,editable:true,warning:'저장된 API 키를 이 Windows 사용자에서 읽을 수 없어요. 키를 다시 입력해 주세요.'});
   if(url.includes('/plate-feedback'))return Response.json({status:'ready',model:'test',message:'키를 확인해 주세요',configured:false,can_generate:false,retry_after_s:0,cards:[],limitations:[]});
   throw new Error('Unexpected fixture request');
  };
