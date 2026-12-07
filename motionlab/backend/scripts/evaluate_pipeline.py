@@ -1,7 +1,8 @@
 """Count accuracy of the current upload pipeline (what a user gets today) on the team's labelled dataset.
 
 evaluate_dataset.py replays the joint counter from cached keypoints. This script runs the real upload path per video:
-person scan -> (when the scan would ask the user, the largest candidate is taken as the user's choice) ->
+person scan -> (when the scan would ask the user, the first candidate is taken as the user's choice: the person at a
+detected plate, else the largest; before 2026-12-07 always the largest) ->
 analyze_plate_video (plate first; wrist-plate association for a selected person; the joint result when the plate gives no
 repetition or the association is not supported). It records which path produced the count and, from the same run, the
 joint count. For videos with a selected person the plate tracker also runs once without the person filter, so the
@@ -11,7 +12,7 @@ plate-only count (what the team's own evaluation measures) exists for every vide
          (pose model, counting rules, plate rules, association rule, analysis fps, plate model) changed.
   score  <out>/score.json and summary.md: integrated / joint / plate_only by exercise, filming quality, path, selection.
 
-The largest candidate is an assumption (the labels do not say who lifts); `score` reports the selected videos separately.
+The first candidate is an assumption (the labels do not say who lifts); `score` reports the selected videos separately.
 Videos stay on this PC. Outputs hold file names, counts and times only.
 
   python scripts/evaluate_pipeline.py run   --subset <test_membership.csv> --out ../../work/pipeline_eval
@@ -37,11 +38,13 @@ COMPLETE = ("start", "far_in", "far_out", "back", "down", "up")  # a plate repet
 
 def versions(engine) -> dict:
     from app import count_paths, counter, plate, plate_association, stgcn
-    from app.analysis import ANALYSIS_FPS
+    from app.analysis import ANALYSIS_FPS, DETECT_EVERY
     return {"pose_model": engine.model_version, "counter_rules": counter.RULES_VERSION, "plate_rules": plate.RULES_VERSION,
             "count_model": stgcn.VERSION if stgcn.available() else None,
             "association": plate_association.VERSION, "count_paths": count_paths.VERSION, "analysis_fps": ANALYSIS_FPS,
-            "plate_model": plate.model_digest(plate.model_path())[:16], "plate_mm": PLATE_MM, "selection": "largest_candidate"}
+            "plate_model": plate.model_digest(plate.model_path())[:16], "plate_mm": PLATE_MM,
+            "selection": "first_candidate:plate_near_else_largest",  # 2026-12-07: scan_people offers the person at the plate first
+            **({"detect_every": DETECT_EVERY} if DETECT_EVERY != 1 else {})}  # MOTIONLAB_DETECT_EVERY trials (default 1 stays out)
 
 
 def spans(repetitions: list[dict], end: str = "end") -> list[list[float]]:

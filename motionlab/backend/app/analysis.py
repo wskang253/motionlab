@@ -52,6 +52,37 @@ class PosePrefix:
 # On the team's cached keypoints (15 fps, the app's window normalization) the first 10 s pick the exercise in 69/72 test and
 # 361/391 development videos; the misses are mostly deadlift or bench press taken for squat (work/stgcn_eval, 2026-12-03).
 DETECT_SECONDS, DETECT_SCAN_LIMIT, DETECT_MIN_FRAMES, DETECT_UNSURE = 10.0, 40.0, 15, 0.6
+# "확실하지 않음" for a squat answer below 0.75 (2026-12-07): the misses are almost all other exercises taken for squat.
+# Chosen on the development videos only (cached keypoints, work/exercise_detect_eval/threshold.py): wrong answers flagged
+# 11 -> 21 of 30, right answers flagged 6 -> 6 of 361. Test check afterwards: app run of 12-03 1 -> 4 of 4 wrong, 1 -> 1 right.
+# Only the label changes; the recognised exercise and the analysis stay the same.
+DETECT_UNSURE_BY_EXERCISE = {"squat": 0.75}
+
+
+def recognition_confident(exercise: str, probability: float) -> bool:
+    return probability >= DETECT_UNSURE_BY_EXERCISE.get(exercise, DETECT_UNSURE)
+
+
+def with_linked(own: dict | None, linked: str | None) -> dict | None:
+    """RV-10 (2026-12-07, user decision): an 'auto' upload compared with a record whose exercise is decided.
+
+    Each video is recognised by itself first (its poses are taken over by the analysis, so little time is added):
+    * same exercise: the model's own answer (source 'model', `linked` agrees);
+    * unsure or failed recognition that differs: the compared record's exercise is used (source 'linked'; an unsure guess
+      is kept as model_exercise), as before 12-07;
+    * a sure answer that differs: this video keeps its own exercise and is marked linked_mismatch. The two videos are then
+      not compared; the screen shows both exercises and offers 종목 바꾸기 (no wrong comparison is confirmed silently).
+    `own` is detect_exercise()'s result with source 'model', or None when it failed; None is returned only without either."""
+    if not linked:
+        return own
+    if own is None:
+        return {"exercise": linked, "source": "linked", "linked": linked, "recognition": "failed"}
+    if own["exercise"] == linked:
+        return {**own, "linked": linked}
+    if own.get("confident"):
+        return {**own, "linked": linked, "linked_mismatch": True}
+    unsure = {key: value for key, value in own.items() if key not in ("exercise", "confident", "source")}
+    return {**unsure, "exercise": linked, "source": "linked", "linked": linked, "model_exercise": own["exercise"]}
 
 
 def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lambda *_: None,
@@ -109,7 +140,7 @@ def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lamb
         exercise = max(probabilities, key=probabilities.get)
         if keep is not None:
             keep.append(PosePrefix(Path(path), engine, target, stride, DETECT_EVERY, tracker, poses))
-        return {"exercise": exercise, "probabilities": probabilities, "confident": probabilities[exercise] >= DETECT_UNSURE,
+        return {"exercise": exercise, "probabilities": probabilities, "confident": recognition_confident(exercise, probabilities[exercise]),
                 "seconds": round(timestamp - (first or 0.), 2), "frames": seen, "model": stgcn.VERSION}
     finally:
         capture.release()
@@ -207,7 +238,7 @@ def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str],
         repetitions, rep_count, feedback, count_model = counter.repetitions, counter.rep_count, counter.feedback(), None
         if model is not None:
             repetitions = model.repetitions(frames)
-            rep_count, count_model = len(repetitions), {"version": stgcn.VERSION, "action": model.action(),
+            rep_count, count_model = len(repetitions), {"version": stgcn.VERSION, "sha256": stgcn.model_fingerprint(), "action": model.action(),
                 "rule_rep_count": counter.rep_count, "rule_repetitions": counter.repetitions}
             for frame in frames:  # the screens' running count follows the final reps (UP end times)
                 frame["rep_count"] = sum(r["end"] <= frame["time"] + 1e-9 for r in repetitions)

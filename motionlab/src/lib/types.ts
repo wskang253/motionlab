@@ -3,9 +3,12 @@ export type Exercise = 'squat' | 'bench_press' | 'deadlift';
 /** Upload choice: 'auto' (종목 자동 인식) stays on the record until the analysis recognises the exercise. */
 export type ExerciseChoice = Exercise | 'auto';
 /** Automatic recognition result: 'model' = team ST-GCN/TCN action head over the first seconds (probabilities per exercise),
-  'linked' = followed the compared record's exercise. null when the user chose the exercise. */
+  'linked' = followed the compared record's exercise. null when the user chose the exercise.
+  Compared with a decided record (RV-10, 2026-12-07): `linked` is its exercise; a sure own answer that differs keeps the
+  own exercise with linked_mismatch (the two are not compared); an unsure guess that was not used is model_exercise. */
 export type ExerciseDetection = {exercise: Exercise; source: 'model' | 'linked'; probabilities?: Record<Exercise, number>;
-  confident?: boolean; seconds?: number; frames?: number; model?: string};
+  confident?: boolean; seconds?: number; frames?: number; model?: string;
+  linked?: Exercise; linked_mismatch?: boolean; model_exercise?: Exercise; recognition?: 'failed'};
 export type Session = {
   plate_options?: PlateOptions | null;
   id: string; title: string; exercise: ExerciseChoice; exercise_detection?: ExerciseDetection | null; input_type: 'upload' | 'webcam';
@@ -24,8 +27,10 @@ export type PoseFrame = {
   camera?: LiveCamera };
 /** needs_selection (CONTRACT.md): the first seconds show several comparable people. Boxes are [x1,y1,x2,y2] normalised 0..1 of the
  * video; area is the share of the largest box (1 = largest); candidates are sorted by area, index 0 = largest. */
-export type PersonCandidate = { box: number[]; area: number };
-export type PersonSelection = { time: number; width: number; height: number; scanned_frames: number; candidates: PersonCandidate[] };
+/** `area`: share of the largest candidate. `plate_near`: the person at the detected plate (offered first, preselected). */
+export type PersonCandidate = { box: number[]; area: number; plate_near?: boolean };
+export type PersonSelection = { time: number; width: number; height: number; scanned_frames: number; candidates: PersonCandidate[];
+  plate?: { box: number[]; score: number } | null };
 /** The person chosen by the owner (candidate index into the selection) and followed by the analysis. */
 export type PersonTarget = { candidate: number; time: number; box: number[] };
 /** Live exerciser choice: 'searching' until one person holds the start pose for `required` s (frame keypoints are [] meanwhile),
@@ -46,6 +51,7 @@ export type CountPaths = { version: string; hold_s: number; plate_seen: [number,
   /** 1.1.0: joint repetitions ending after tail_until (last plate rep + max(2 s, 1.5 × median length)) are not counted. */
   tail_until?: number | null; joint_after_set?: [number, number][] };
 export type Analysis = { schema_version: number; engine: string; model_version: string; rules_version: string;
+  count_model?: {version:string;sha256?:string;action:Record<string,number>;rule_rep_count:number;rule_repetitions:Repetition[]} | null;
   plate?: PlateAnalysis;
   /** 'joint' when a plate upload found no plate repetition and kept the joint analysis (backend plate.joint_fallback). */
   count_source?: 'joint'|'plate';

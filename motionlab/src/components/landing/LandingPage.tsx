@@ -62,7 +62,7 @@ const FAQ=[
  {q:'그래픽카드가 꼭 필요한가요?',a:'아니요. 쓸 수 있는 GPU(DirectML)가 있으면 모델별로 실제 속도를 재서 더 빠른 쪽을 골라요. GPU가 없거나 실패하면 CPU로 이어서 분석해요. 처리 시간은 PC와 영상 길이에 따라 달라요.'},
  {q:'인터넷 없이도 쓸 수 있나요?',a:'네. 내려받은 뒤에는 영상 분석·웹캠·기록·통계·비교를 인터넷 없이 써요. 선택 기능인 AI 설명만 인터넷과 OpenAI API 키가 필요하고, 키는 앱의 AI 설명 버튼 옆에서 넣어요.'},
  {q:'Windows가 경고 창을 띄워요.',a:'서명되지 않은 프로그램이라 SmartScreen 경고가 나올 수 있어요. ‘추가 정보 → 실행’을 누르면 돼요. 내려받은 파일의 SHA-256을 아래 값과 비교하면 파일이 바뀌지 않았는지 확인할 수 있어요.'},
- {q:'제 영상과 기록은 어디에 저장되나요?',a:'%LOCALAPPDATA%\\MotionLabOffline\\data 폴더에만 저장돼요. 이 폴더를 복사하면 백업이 돼요. 회원가입·로그인은 없고, 이 PC를 쓰는 사람은 같은 기록을 봐요.'},
+ {q:'제 영상과 기록은 어디에 저장되나요?',a:'%LOCALAPPDATA%\\MotionLabOffline\\data 폴더에만 저장돼요. 앱 폴더의 기록_백업.cmd를 두 번 클릭하면 백업 파일이 만들어져요. 회원가입·로그인은 없고, 이 PC를 쓰는 사람은 같은 기록을 봐요.'},
  {q:'결과를 자세 점수로 봐도 되나요?',a:'아니요. 횟수·거리·속도·각도는 영상에서 추정한 관찰값이에요. 가려짐이나 촬영 방향에 따라 달라질 수 있고, 자세 점수나 의학적 진단을 하지 않아요.'},
 ];
 
@@ -137,12 +137,12 @@ export function LandingPage(){
    <section className="lp-download" id="download" aria-labelledby="lp-download-title"><div className="lp-wrap">
     <span className="lp-kicker">MotionLab for Windows</span>
     <h2 id="lp-download-title">다음 세트부터,<br/>반복마다 기록해 보세요.</h2>
-    <div className="lp-ctas center"><DownloadButton/><a className="lp-btn lp-btn-quiet" href={OFFLINE_DOWNLOAD_CUDA.url} download={OFFLINE_DOWNLOAD_CUDA.file}><Cpu size={20} aria-hidden="true"/>NVIDIA GPU용 (CUDA)<small>{CUDA_SIZE}</small></a><GithubButton/></div>
-    <dl className="lp-file"><div><dt>버전</dt><dd>{OFFLINE_DOWNLOAD.build}</dd></div><div><dt>파일</dt><dd>ZIP · {SIZE}</dd></div><div><dt>지원</dt><dd>Windows 10 · 11 64비트 · DirectML GPU 또는 CPU</dd></div></dl>
+    <div className="lp-ctas center"><DownloadButton/><a className="lp-btn lp-btn-quiet" href={OFFLINE_DOWNLOAD_CUDA.url} download={OFFLINE_DOWNLOAD_CUDA.file}><Cpu size={20} aria-hidden="true"/>NVIDIA GPU용 (CUDA · 시험판)<small>{CUDA_SIZE}</small></a><GithubButton/></div>
+    <dl className="lp-file"><div><dt>버전</dt><dd>{OFFLINE_DOWNLOAD.build}<small> · 설치한 앱 화면 맨 아래의 번호와 비교해요</small></dd></div><div><dt>파일</dt><dd>ZIP · {SIZE}</dd></div><div><dt>지원</dt><dd>Windows 10 · 11 64비트 · DirectML GPU 또는 CPU</dd></div></dl>
     <details className="lp-file-more"><summary>파일 확인 · NVIDIA CUDA판 · 라이선스</summary>
      <p>SHA-256 <code>{OFFLINE_DOWNLOAD.sha256}</code></p>
      <p>PowerShell에서 <code>Get-FileHash .\{OFFLINE_DOWNLOAD.file}</code>로 비교할 수 있어요.</p>
-     <p>NVIDIA CUDA판({OFFLINE_DOWNLOAD_CUDA.build}, ZIP · {CUDA_SIZE})은 RTX 같은 NVIDIA 그래픽카드가 있는 PC용이에요. CUDA·cuDNN이 들어 있어 따로 설치할 필요가 없고, 최신 NVIDIA 드라이버만 있으면 돼요. 압축을 푼 뒤 <b>GPU_확인.cmd</b>로 GPU 사용 여부를 확인하세요. GPU를 쓸 수 없으면 CPU로 분석해요. 개발 PC에 NVIDIA GPU가 없어 실제 GPU 실행은 아직 확인 전이에요. SHA-256 <code>{OFFLINE_DOWNLOAD_CUDA.sha256}</code></p>
+     <p>NVIDIA CUDA판({OFFLINE_DOWNLOAD_CUDA.build}, ZIP · {CUDA_SIZE})은 RTX 같은 NVIDIA 그래픽카드가 있는 PC용이에요. CUDA·cuDNN이 들어 있어 따로 설치할 필요가 없고, 최신 NVIDIA 드라이버만 있으면 돼요. 압축을 푼 뒤 <b>GPU_확인.cmd</b>로 GPU 사용 여부를 확인하세요. GPU를 쓸 수 없으면 CPU로 분석해요. 시험판이에요: 개발 PC에 NVIDIA GPU가 없어 실제 GPU 실행은 아직 확인 전이에요. SHA-256 <code>{OFFLINE_DOWNLOAD_CUDA.sha256}</code></p>
      <p>두 판은 같은 기록 폴더를 써요. 파일은 GitHub 공개 저장소의 릴리스(v0.1.0)에서 내려받아요.</p>
      <p>VideoPose3D 모델은 CC BY-NC 4.0(비상업 이용) 조건이에요. 상업적으로 배포하지 마세요.</p>
     </details>

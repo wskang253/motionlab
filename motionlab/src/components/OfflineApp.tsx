@@ -2,7 +2,8 @@
 import {PageHeader} from './ui/PageHeader';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ChevronRight,Plus,X,Menu} from 'lucide-react';
-import {APP_VERSION,APP_PREVIEW} from '../lib/build';
+import {APP_VERSION,APP_PREVIEW,BUILD_ID,OFFLINE} from '../lib/build';
+import {DOWNLOAD_PAGE} from '../lib/downloads';
 import {PreviewNotice} from './preview/PreviewNotice';
 import {UploadPanel} from './UploadPanel';import {LivePanel} from './LivePanel';import {ResultViewer} from './ResultViewer';import {ThemeToggle} from './ThemeToggle';
 import {HelpLink} from './ui/HelpLink';
@@ -99,7 +100,7 @@ function App(){
     {view==='account'&&<AccountView onNavigate={navigateName}/>}
     {view==='result'&&id&&<ResultViewer key={id} id={id} onBack={back} onChange={refresh} onOpenRecords={openRecords}/>}
    </main>
-   <footer className="page-footer"><span>motionlab {APP_VERSION} <i aria-hidden="true"> / </i> 원판 추적 기반 횟수 기록 · RTMPose 골격 · 기준 동작 비교</span><span>{tone==='offline'?'분석 서버 연결 필요':'움직임을 이해하는 시간'} · 자세 진단 서비스가 아니에요</span></footer></div>
+   <footer className="page-footer"><span>motionlab {OFFLINE?BUILD_ID:APP_VERSION}{OFFLINE&&<> · <a href={DOWNLOAD_PAGE} target="_blank" rel="noopener noreferrer" title="공개 웹사이트의 다운로드 영역을 열어 이 빌드 번호와 비교해요. 앱이 스스로 확인하거나 보내는 정보는 없어요.">새 버전 확인</a></>} <i aria-hidden="true"> / </i> 원판 추적 기반 횟수 기록 · RTMPose 골격 · 기준 동작 비교</span><span>{tone==='offline'?'분석 서버 연결 필요':'움직임을 이해하는 시간'} · 자세 진단 서비스가 아니에요</span></footer></div>
   </div>
 
  </div>;

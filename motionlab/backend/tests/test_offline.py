@@ -92,3 +92,59 @@ def test_quick_edit_is_only_touched_on_a_real_console(monkeypatch):
     assert isinstance(run_offline.disable_quick_edit(), bool)  # True in a real console window, False when piped
     monkeypatch.setattr(run_offline.os, 'name', 'posix')
     assert run_offline.disable_quick_edit() is False
+
+
+def launcher():
+    import importlib, sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+    try:
+        return importlib.import_module('run_offline')
+    finally:
+        sys.path.pop(0)
+
+
+def test_first_start_waits_patiently_and_points_to_the_log():
+    """2026-12-07 review: the first start took 68 s and the console called 120 s a failure. Now it reports progress,
+    asks to keep waiting after 2 minutes and only gives up (pointing to the log file) after 10."""
+    run_offline = launcher()
+    assert '분석 모델을 준비' in run_offline.wait_message(30) and '(30초)' in run_offline.wait_message(30.9)
+    slow = run_offline.wait_message(run_offline.SLOW_SECONDS)
+    assert '그대로 기다려' in slow and '오류' in slow and 'logs' not in slow
+    late = run_offline.wait_message(run_offline.GIVE_UP_SECONDS)
+    assert '10분' in late and f'logs\\{run_offline.LOG_NAME}' in late
+    assert run_offline.SLOW_SECONDS < run_offline.GIVE_UP_SECONDS
+
+
+def test_errors_and_analysis_lines_are_kept_in_the_data_folder(tmp_path, monkeypatch):
+    """Errors used to vanish with the black window: they now go to <data>/logs/motionlab.log as well (rotated, UTF-8),
+    with the analysis start/end lines; the window still shows only warnings and errors."""
+    import logging, logging.handlers, sys
+    run_offline = launcher()
+    root, motionlab = logging.getLogger(), logging.getLogger('motionlab')
+    saved = root.handlers[:], root.level, motionlab.level, sys.excepthook
+    try:
+        path = run_offline.setup_log(tmp_path / 'data')
+        assert path == tmp_path / 'data' / 'logs' / 'motionlab.log'
+        added = [h for h in root.handlers if h not in saved[0]]
+        rotating = next(h for h in added if isinstance(h, logging.handlers.RotatingFileHandler))
+        console = next(h for h in added if type(h) is logging.StreamHandler)
+        assert rotating.maxBytes == run_offline.LOG_BYTES and rotating.backupCount == run_offline.LOG_KEEP
+        assert console.level == logging.WARNING
+        motionlab.info('Analysis s1 started (squat, upload)')
+        logging.getLogger('motionlab.inference').debug('not kept')
+        logging.getLogger('uvicorn').warning('기록 경고')
+        sys.excepthook(RuntimeError, RuntimeError('boom'), None)
+        for handler in added:
+            handler.flush()
+        text = path.read_text(encoding='utf-8')
+        assert 'Analysis s1 started' in text and '기록 경고' in text and 'Unhandled error' in text and 'boom' in text
+        assert 'not kept' not in text
+    finally:
+        for handler in root.handlers[:]:
+            if handler not in saved[0]:
+                root.removeHandler(handler)
+                handler.close()
+        root.setLevel(saved[1])
+        motionlab.setLevel(saved[2])
+        sys.excepthook = saved[3]

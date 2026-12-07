@@ -16,3 +16,6 @@ export const OFFLINE_DOWNLOAD_CUDA={
  sha256:'e56cb12bd3966b7c121ac2fc08dc55139a1e646d3015462af6883ee8f00997f4',
 } as const;
 export const downloadSize=(bytes:number)=>bytes>=1e9?`${(bytes/1e9).toFixed(1)}GB`:`${Math.round(bytes/1e6)}MB`;
+/** Public download section, linked from the offline app's footer (2026-12-07). Only opens when the user clicks it:
+ * the offline app itself never checks for updates or sends anything. */
+export const DOWNLOAD_PAGE='https://motionlab-pearl.vercel.app/#download';

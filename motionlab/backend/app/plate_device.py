@@ -1,7 +1,7 @@
 """Cached plate ONNX sessions, measured GPU selection and whole-video CPU recovery.
 
-The GPU-vs-CPU comparison on the first real frame is saved in the data folder (onnx_device.save_choice, 2026-12-07) and the
-next start of the offline app opens only the chosen session."""
+The GPU-vs-CPU comparison runs on the first real frame of every start (the saved choice of 2026-12-07 was removed the same
+day: a comparison made while the PC was busy kept being used, for about 1 s less start time)."""
 from __future__ import annotations
 
 import functools
@@ -40,13 +40,6 @@ class PlateRuntime:
         self.gpu_ms = self.cpu_ms = None
         self.checked = device != "auto"
         self.sess = None
-        gpus = [p for p in candidates if p != CPU]
-        self.key = onnx_device.choice_key(path, THREADS, candidates) if device == "auto" and gpus else None
-        saved = onnx_device.saved_choice(self.key) if self.key else None
-        if saved is not None and saved["provider"] == "CPU":  # measured slower at an earlier start
-            self.sess, self.checked = self._cpu(), True
-            self.reason, self.gpu_ms, self.cpu_ms = saved.get("reason") or "gpu_not_faster", saved.get("gpu_ms"), saved.get("cpu_ms")
-            return
         for provider in candidates:
             if provider == CPU:
                 break
@@ -66,8 +59,6 @@ class PlateRuntime:
             self.checked = True
             if device != "cpu" and self.reason is None:
                 self.reason = "gpu_unavailable"
-        elif saved is not None and onnx_device.label(self.sess.get_providers()) == saved["provider"]:
-            self.checked, self.gpu_ms, self.cpu_ms = True, saved.get("gpu_ms"), saved.get("cpu_ms")  # measured faster earlier
 
     def _cpu(self):
         session = onnx_device._make(self.path, [CPU], THREADS, allow_spinning=False)
@@ -100,9 +91,6 @@ class PlateRuntime:
                         self.sess, self.reason = cpu, "gpu_not_faster"
                     else:
                         self.reason = None
-                    if self.key:
-                        onnx_device.save_choice(self.key, dict(provider=onnx_device.label(self.sess.get_providers()),
-                                                               gpu_ms=self.gpu_ms, cpu_ms=self.cpu_ms, reason=self.reason))
                 self.checked = True
                 log.info("Plate device decision: %s", self.status())
             try:

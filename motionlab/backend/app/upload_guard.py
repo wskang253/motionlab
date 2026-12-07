@@ -60,7 +60,7 @@ class UploadGuard:
             if not existing and (total+self.active>int(os.getenv('MAX_TOTAL_SESSIONS','100')) or own>=int(os.getenv('MAX_SESSIONS_PER_OWNER','20'))):
                 return await reject(409,'보관 한도에 도달했어요. 기존 기록을 정리한 뒤 다시 올려 주세요.')
             if free < self.minimum_free + self.active*self.max_bytes*2:
-                return await reject(507,'서버의 저장 공간이 부족해요. 운영자에게 문의해 주세요.')
+                return await reject(507,'영상 기록을 저장하는 드라이브의 공간이 부족해요. 여유 공간을 확보한 뒤 다시 시도해 주세요.')
             await self.app(scope,receive,send)
         finally:
             self.active-=1

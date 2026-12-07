@@ -19,6 +19,8 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
@@ -154,16 +156,19 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                     await asyncio.to_thread(store.await_selection, session_id, generation, selection)
                 return
         reuse: dict[str, Any] = {}  # the recognition's poses for the first seconds, taken over by the analysis (PosePrefix)
-        if job["exercise"] == "auto":  # 종목 자동 인식, or the exercise of the already decided compared record
-            from .analysis import detect_exercise
+        if job["exercise"] == "auto":  # 종목 자동 인식, checked against the compared record's decided exercise (RV-10)
+            from .analysis import detect_exercise, with_linked
             linked = await asyncio.to_thread(store.linked_exercise, session_id)
-            if linked:
-                detection = {"exercise": linked, "source": "linked"}
-            else:
-                kept: list = []
-                detection = {**await asyncio.to_thread(detect_exercise, path, progress, cancelled, target=target, keep=kept),
-                             "source": "model"}
-                reuse = {"prefix": kept[0]} if kept else {}
+            kept: list = []
+            try:
+                own = {**await asyncio.to_thread(detect_exercise, path, progress, cancelled, target=target, keep=kept),
+                       "source": "model"}
+            except ValueError:
+                if not linked:
+                    raise
+                own = None  # too few frames of the person: the compared record's exercise is used, as before
+            detection = with_linked(own, linked)
+            reuse = {"prefix": kept[0]} if kept else {}
             if cancelled() or not await asyncio.to_thread(store.set_exercise, session_id, generation, detection["exercise"], detection):
                 return
             job = {**job, "exercise": detection["exercise"]}
@@ -208,8 +213,11 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                         store.progress(session_id, generation, float(value), stage)
                         app.state.worker_last_progress = time.time()
 
+                    began = time.monotonic()
+                    log.info("Analysis %s started (%s, %s)", session_id, job.get("exercise"), job.get("input_type") or "upload")
                     try:
                         await app.state.process_job(job, progress, cancelled)
+                        log.info("Analysis %s step ended after %.1f s", session_id, time.monotonic() - began)  # done, waiting or cancelled
                     except asyncio.CancelledError:
                         raise
                     except Exception as error:
@@ -265,6 +273,11 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 app.state.worker_task.cancel()
 
     app = FastAPI(title="MotionLab API", version=APP_VERSION, lifespan=lifespan)
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, error: RequestValidationError):
+        if request.url.path == '/api/ai-key':
+            return JSONResponse({'detail': 'API 키 입력 형식을 확인해 주세요.'}, status_code=422)
+        return await request_validation_exception_handler(request, error)
     app.state.storage = store
     from .plate_vendor.llm_feedback.service import FeedbackService
     # Team GPT feedback (Codex report-3). Key: OPENAI_API_KEY or PLATE_OPENAI_KEY_FILE; never sent to the browser.
@@ -558,13 +571,17 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
     # the PC's data folder (<data>/.openai-key, not the program or source folder), used before OPENAI_API_KEY /
     # PLATE_OPENAI_KEY_FILE, and never returned: the screens only see where it comes from and its
     # last four characters. Saving/removing is offline-only (a shared server must not take a visitor's key).
-    from .plate_vendor.llm_feedback.provider import SAVED_KEY, delete_key, key_hint, key_source, load_key, save_key
+    from .plate_vendor.llm_feedback.provider import SAVED_KEY, delete_key, key_hint, key_source, load_key, save_key, saved_key_unreadable
+    from .key_store import KeyProtectionError
     saved_key_path = store.root / SAVED_KEY
 
     def key_status():
         source = key_source(saved_key_path)
-        return {"source": source, "saved": source == "app", "hint": key_hint(load_key(saved_key_path)) if source else None,
+        result = {"source": source, "saved": saved_key_path.is_file(), "hint": key_hint(load_key(saved_key_path)) if source else None,
                 "editable": bool(getattr(app.state, "offline", False))}
+        if saved_key_unreadable(saved_key_path):
+            result['warning'] = '저장된 API 키를 이 Windows 사용자에서 읽을 수 없어요. 키를 다시 입력해 주세요.'
+        return result
 
     def require_offline_key_edit():
         if not getattr(app.state, "offline", False):
@@ -579,6 +596,8 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
         require_offline_key_edit()
         try:
             await asyncio.to_thread(save_key, saved_key_path, body.key)
+        except KeyProtectionError:
+            raise HTTPException(503, "Windows 키 보호를 사용할 수 없어 저장하지 못했어요. 기존 키는 보존됩니다.") from None
         except ValueError:
             raise HTTPException(400, "API 키 형식이 아니에요. 공백 없이 20자 이상인 OpenAI API 키를 붙여 넣어 주세요.") from None
         return JSONResponse(await asyncio.to_thread(key_status), headers={"Cache-Control": "no-store"})

@@ -60,6 +60,7 @@
 .pp-box b{position:absolute;top:-2px;left:-2px;min-width:22px;height:22px;padding:0 5px;display:grid;place-items:center;font-size:12px;border-radius:6px 0 6px 0;background:rgb(0 0 0/.65);color:#fff}
 .pp-box.active{border-color:var(--mine);box-shadow:0 0 0 3px color-mix(in srgb,var(--mine) 35%,transparent)}
 .pp-box.active b{background:var(--mine);color:var(--video-bg)}
+.pp-plate{position:absolute;border:2px dashed color-mix(in srgb,var(--on-video) 85%,transparent);border-radius:50%;pointer-events:none;box-shadow:0 0 0 1px rgb(0 0 0/.35)}
 .pp-side{display:grid;gap:10px;align-content:start}
 .pp-options{display:grid;gap:6px}
 .pp-option{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}

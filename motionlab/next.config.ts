@@ -27,7 +27,10 @@ const config: NextConfig = OFFLINE ? {
   ...(APP_PREVIEW ? { assetPrefix: "/app-preview" } : {}),
   pageExtensions: ["tsx"],
   images: { unoptimized: true },
-  env: { NEXT_PUBLIC_BUILD_ID: `${BUILD_ID}-offline`, NEXT_PUBLIC_OFFLINE: "1", NEXT_PUBLIC_APP_PREVIEW: APP_PREVIEW ? "1" : "0" },
+  // Same id as offline-build.txt (served at /version): the CUDA build adds "-cuda" (MOTIONLAB_OFFLINE_CUDA=1). Before
+  // 2026-12-07 the CUDA page lacked it, so its update notice compared "-offline" with "-offline-cuda" and kept appearing.
+  env: { NEXT_PUBLIC_BUILD_ID: `${BUILD_ID}-offline${process.env.MOTIONLAB_OFFLINE_CUDA === "1" ? "-cuda" : ""}`,
+         NEXT_PUBLIC_OFFLINE: "1", NEXT_PUBLIC_APP_PREVIEW: APP_PREVIEW ? "1" : "0" },
 } : {
   poweredByHeader: false,
   env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID },

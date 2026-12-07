@@ -13,7 +13,10 @@
 import argparse
 import json
 import os
+import shutil
+import sqlite3
 import sys
+import tarfile
 import threading
 import time
 import urllib.request
@@ -55,6 +58,120 @@ def running(port: int) -> bool:
         return False
 
 
+def transfer_records(data: Path, archive: Path, *, restore: bool, port: int) -> dict:
+    """Use the verified backup format without loading the web app or inference models."""
+    if running(port):
+        raise ValueError("MotionLab 실행 창을 닫은 뒤 기록을 백업·복원해 주세요.")
+    if not FROZEN and str(ROOT.parent / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT.parent / "scripts"))
+    if restore:
+        if data.exists():
+            raise ValueError("복원할 폴더가 이미 있습니다. 기존 기록은 보존하고 새 폴더를 지정해 주세요.")
+        if not archive.is_file():
+            raise ValueError("복원할 백업 파일을 찾을 수 없습니다.")
+        from record_backup import restore as restore_backup
+        return restore_backup(archive, data)
+    if not (data / "motionlab.sqlite3").is_file():
+        raise ValueError("백업할 기록 폴더에서 MotionLab 데이터베이스를 찾을 수 없습니다.")
+    if archive.exists():
+        raise ValueError("백업 파일이 이미 있습니다. 새 파일 이름을 지정해 주세요.")
+    from record_backup import snapshot
+    return snapshot(data, archive)
+
+
+BACKUP_FOLDER = "MotionLab 기록 백업"
+
+
+def documents_folder() -> Path:
+    """The Windows user's Documents folder (also when it was moved to OneDrive); ~/Documents elsewhere."""
+    if os.name == "nt":
+        import ctypes
+        buffer = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buffer) == 0 and buffer.value:  # CSIDL_PERSONAL
+            return Path(buffer.value)
+    return Path.home() / "Documents"
+
+
+def backup_file(choice: str | None) -> Path:
+    """기록_백업.cmd (2026-12-07): --backup-records without a name, or with a folder, makes a new dated file there
+    (Documents\\MotionLab 기록 백업 when no folder is given); a file name is used as given."""
+    if choice and not Path(choice).is_dir():
+        return Path(choice)
+    folder = Path(choice) if choice else documents_folder() / BACKUP_FOLDER
+    return folder / f"MotionLab-기록-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
+
+
+def restore_in_place(data: Path, archive: Path, *, port: int) -> dict:
+    """기록_복원.cmd (2026-12-07): restore into the folder the app uses. The records there are never deleted: the folder
+    is renamed <name>-before-restore-<time> next to it first and moved back if the backup turns out to be damaged.
+    The saved API key of that folder is carried over (same PC and Windows user); backups never contain it."""
+    if running(port):
+        raise ValueError("MotionLab 실행 창을 닫은 뒤 기록을 백업·복원해 주세요.")
+    if not archive.is_file():
+        raise ValueError("복원할 백업 파일을 찾을 수 없습니다.")
+    kept = None
+    if data.exists():
+        kept = data.with_name(f"{data.name}-before-restore-{time.strftime('%Y%m%d-%H%M%S')}")
+        try:
+            os.replace(data, kept)
+        except OSError:
+            raise ValueError("MotionLab 실행 창을 닫은 뒤 기록을 백업·복원해 주세요. 기록 폴더를 다른 프로그램이 쓰고 있습니다.")
+    try:
+        result = transfer_records(data, archive, restore=True, port=port)
+    except BaseException:
+        if kept is not None and not data.exists():
+            os.replace(kept, data)
+        raise
+    if kept is not None and (kept / ".openai-key").is_file():
+        shutil.copy2(kept / ".openai-key", data / ".openai-key")
+    return {**result, "previous_records": str(kept) if kept else None}
+
+
+
+LOG_NAME = "motionlab.log"
+LOG_BYTES, LOG_KEEP = 2 * 1024 * 1024, 3  # at most about 8 MB of log in the data folder
+READY_NOTE_SECONDS, SLOW_SECONDS, GIVE_UP_SECONDS = 30, 120, 600
+
+
+def setup_log(data: Path) -> Path:
+    """Errors used to show only in the black window and were gone once it closed (2026-12-07 review). Keep them in
+    <data>/logs/motionlab.log (rotated, UTF-8) as well as on the console. Only this PC writes or reads the file."""
+    import logging
+    from logging.handlers import RotatingFileHandler
+    folder = data / "logs"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / LOG_NAME
+    handler = RotatingFileHandler(path, maxBytes=LOG_BYTES, backupCount=LOG_KEEP, encoding="utf-8", delay=True)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    console = logging.StreamHandler()
+    console.setLevel(logging.WARNING)  # as before: warnings and errors in the window
+    console.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+    root = logging.getLogger()
+    root.setLevel(logging.WARNING)
+    root.addHandler(handler)
+    root.addHandler(console)
+    logging.getLogger("motionlab").setLevel(logging.INFO)  # analysis start/failure lines in the file
+    previous = sys.excepthook
+
+    def unhandled(kind, value, trace):
+        logging.getLogger("motionlab").critical("Unhandled error", exc_info=(kind, value, trace))
+        previous(kind, value, trace)
+    sys.excepthook = unhandled
+    return path
+
+
+def wait_message(elapsed: float) -> str | None:
+    """What the console says while the first request is not answered yet (models loading, GPU/CPU comparison).
+    The first start after unpacking the ZIP took 68 s on the development PC (2026-12-07); a slower PC may need minutes,
+    so 120 s is no longer reported as a failure."""
+    if elapsed >= GIVE_UP_SECONDS:
+        return (f"[오프라인판] {GIVE_UP_SECONDS // 60}분이 지나도 준비되지 않았습니다. 창의 오류 메시지와 "
+                f"기록 폴더의 logs\\{LOG_NAME} 파일을 확인해 주세요.")
+    if elapsed >= SLOW_SECONDS:
+        return ("[오프라인판] 준비가 늦어지고 있습니다. 처음 실행이거나 느린 PC에서는 몇 분 걸릴 수 있습니다. "
+                "창에 오류가 보이지 않으면 그대로 기다려 주세요.")
+    return f"[오프라인판] 분석 모델을 준비하고 있습니다… ({int(elapsed)}초)"
+
 
 def check_models(models: Path) -> list[str]:
     """Model files the offline edition needs (moved here from the removed run_helper.py, 2026-11-08)."""
@@ -79,12 +196,58 @@ def main():
     parser.add_argument("--web", type=Path, default=DEFAULT_WEB)
     parser.add_argument("--models", type=Path, default=ROOT / "models")
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--diagnose-gpu", action="store_true", help="check CUDA hardware/models without starting the app")
+    operations = parser.add_mutually_exclusive_group()
+    operations.add_argument("--backup-records", nargs="?", const="", metavar="FILE_OR_FOLDER",
+                            help="기록을 새 백업 파일로 저장하고 종료(앱 종료 후). 이름이 없거나 폴더면 날짜가 붙은 새 파일")
+    operations.add_argument("--restore-records", metavar="FILE", help="백업을 --data의 새 폴더에 검증 복원하고 종료")
+    operations.add_argument("--diagnose-gpu", action="store_true", help="check CUDA hardware/models without starting the app")
+    parser.add_argument("--replace-current", action="store_true",
+                        help="--restore-records: 지금 기록 폴더를 <이름>-before-restore-<시각>으로 남기고 그 자리에 복원")
     parser.add_argument("--diagnostics-report", type=Path)
     args = parser.parse_args()
     if not FROZEN:
         sys.path.insert(0, str(ROOT))
         sys.path.insert(0, str(ROOT / "scripts"))
+    if args.replace_current and args.restore_records is None:
+        parser.error("--replace-current is only used with --restore-records")
+    if args.backup_records is not None or args.restore_records is not None:
+        data = args.data.resolve()
+        if args.restore_records is not None and not args.restore_records.strip():
+            print("복원할 백업 파일을 기록_복원.cmd 위로 끌어다 놓아 주세요.")
+            sys.exit(2)
+        try:
+            if args.restore_records is None:
+                archive = backup_file(args.backup_records).resolve()
+                result = transfer_records(data, archive, restore=False, port=args.port)
+            else:
+                archive = Path(args.restore_records).resolve()
+                if args.replace_current and data.exists() and sys.stdin.isatty():
+                    print(f"지금 기록을 이 백업으로 바꿉니다: {archive.name}")
+                    print(f"지금 기록은 지우지 않고 {data.name}-before-restore-<날짜> 폴더로 남겨 둡니다.")
+                    try:
+                        answer = input("계속하려면 Y를 누르고 Enter: ")
+                    except EOFError:  # NUL counts as a console on Windows: no answer, no restore
+                        answer = ""
+                    if answer.strip().lower() != "y":
+                        print("복원하지 않았습니다.")
+                        sys.exit(1)
+                result = (restore_in_place(data, archive, port=args.port) if args.replace_current
+                          else transfer_records(data, archive, restore=True, port=args.port))
+        except (OSError, ValueError, RuntimeError, sqlite3.Error, tarfile.TarError) as error:
+            # Backup errors may contain paths or archive content; only our own messages reach the console.
+            messages = ("MotionLab 실행 창", "복원할 폴더가 이미", "복원할 백업 파일", "백업할 기록 폴더", "백업 파일이 이미")
+            print(str(error) if isinstance(error, ValueError) and str(error).startswith(messages)
+                  else "기록 백업·복원을 완료하지 못했습니다. 파일·저장 공간·백업 손상 여부를 확인해 주세요.")
+            sys.exit(2)
+        if args.restore_records is None:
+            print(f"기록 백업을 완료했습니다: {archive}")
+        else:
+            print(f"기록 복원을 완료했습니다: {data}")
+            if result.get("previous_records"):
+                print(f"복원 전 기록은 {result['previous_records']} 에 남겨 두었습니다. 필요 없으면 직접 지워도 됩니다.")
+        print(json.dumps(result, ensure_ascii=False))
+        print("API 키는 백업에 포함하지 않습니다. 다른 PC에서는 다시 입력해 주세요.")
+        return
     if args.diagnose_gpu:
         from app.gpu_runtime import diagnose_cuda
         report = diagnose_cuda(args.models.resolve())
@@ -134,25 +297,43 @@ def main():
         print(error)
         sys.exit(2)
 
+    log_path = setup_log(args.data)
+
     def announce():
-        for _ in range(240):  # the worker loads the models before the first request is answered
+        started, next_note, slow_told = time.monotonic(), READY_NOTE_SECONDS, False
+        while True:  # the worker loads the models before the first request is answered
             if running(args.port):
                 from app.inference import get_engine
-                print(f"[오프라인판] 준비 완료 · {url} · 장치 {getattr(get_engine(), 'device', 'CPU')}", flush=True)
+                device = getattr(get_engine(), 'device', 'CPU')
+                print(f"[오프라인판] 준비 완료 · {url} · 장치 {device}", flush=True)
+                import logging
+                logging.getLogger("motionlab").info("Ready after %.1f s on %s (device %s)", time.monotonic() - started, url, device)
                 if not args.no_browser:
                     webbrowser.open(url)
                 return
+            elapsed = time.monotonic() - started
+            if elapsed >= GIVE_UP_SECONDS:
+                print(wait_message(elapsed), flush=True)
+                return
+            if elapsed >= next_note:
+                if elapsed < SLOW_SECONDS or not slow_told:
+                    print(wait_message(elapsed), flush=True)
+                slow_told = slow_told or elapsed >= SLOW_SECONDS
+                next_note += READY_NOTE_SECONDS
             time.sleep(0.5)
-        print("[오프라인판] 시작이 늦어지고 있습니다. 창의 오류 메시지를 확인하세요.", flush=True)
     threading.Thread(target=announce, daemon=True).start()
 
     print("=" * 64)
     print(" MotionLab 완전 오프라인판 (인터넷·서버 없이 이 PC에서 실행)")
     print(f" 주소   {url}  (이 PC 안에서만 접속, 준비되면 브라우저가 열립니다)")
+    print(" 처음 실행할 때는 준비에 1~2분 걸릴 수 있습니다. 이 창을 닫지 말고 기다려 주세요.")
     print(f" 기록   {args.data}")
+    print(f" 오류 기록 {log_path}")
     print(" 끝내려면 이 창을 닫거나 Ctrl+C")
     print("=" * 64, flush=True)
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False)
+    # log_config=None: uvicorn's own errors (a failed request) reach the log file through the root logger instead of
+    # uvicorn's console-only handler; the window still shows warnings and errors only.
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False, log_config=None)
 
 
 if __name__ == "__main__":

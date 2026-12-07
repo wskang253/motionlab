@@ -11,7 +11,7 @@ const ONLINE_ACCOUNT:HelpStep[]=[
 ];
 const OFFLINE_ACCOUNT:HelpStep[]=[
  {title:'계정 없이 바로 써요',text:'오프라인판에는 회원가입·로그인이 없어요. 분석과 운동 기록이 이 PC에 바로 저장돼요.',target:'main h1'},
- {title:'이 PC의 기록은 하나예요',text:'이 PC를 쓰는 사람은 모두 같은 기록을 봐요. 데이터 폴더를 복사하면 백업돼요.',target:'main h1'},
+ {title:'이 PC의 기록은 하나예요',text:'이 PC를 쓰는 사람은 모두 같은 기록을 봐요. 실행 창을 닫고 앱 폴더의 기록_백업.cmd를 두 번 클릭하면 백업돼요. 복원은 백업 파일을 기록_복원.cmd 위로 끌어다 놓아요. 지금 기록은 지우지 않고 남겨 둬요. API 키는 새 PC에서 다시 입력해요.',target:'main h1'},
 ];
 
 export const HELP_STEPS:Record<string,HelpStep[]>={

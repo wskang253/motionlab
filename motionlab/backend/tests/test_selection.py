@@ -123,6 +123,32 @@ def test_scan_asks_only_for_comparable_people(tmp_path):
     assert scan_people(path, single) is None and single.calls == 7  # 0.0, 0.5, ... 3.0 s
 
 
+def test_scan_offers_the_person_at_the_plate_first(tmp_path):
+    """2026-12-07 user decision: when a plate is detected, the person nearest to it is the first (preselected) candidate."""
+    path = clip(tmp_path / "two.avi")
+    people = [[30, 8, 60, 62], [4, 10, 28, 60]]  # the larger one first by size
+    selection = scan_people(path, Detector(people), plates=lambda image: [(2., 30., 10., 38., .9)])  # plate centre inside the smaller box
+    first, second = selection["candidates"]
+    assert first["plate_near"] is True and "plate_near" not in second
+    assert first["box"] == pytest.approx([4 / 64, 10 / 64, 28 / 64, 60 / 64], abs=1e-4) and second["area"] == 1
+    assert first["area"] == pytest.approx(24 * 50 / (30 * 54), abs=1e-3)
+    assert selection["plate"] == {"box": pytest.approx([2 / 64, 30 / 64, 10 / 64, 38 / 64], abs=1e-4), "score": .9}
+    # no plate (or no plate model): size order, no plate fields
+    plain = scan_people(path, Detector(people), plates=lambda image: [])
+    assert plain["candidates"][0]["area"] == 1 and "plate" not in plain and not any("plate_near" in c for c in plain["candidates"])
+
+
+def test_plate_ranking_rules():
+    from app.selection import PLATE_NEAR, nearest_to_plate, plate_gap
+    boxes = np.array([[30, 8, 60, 62], [4, 10, 28, 60]], float)
+    assert plate_gap(boxes[1], [(2, 30, 10, 38, .9)]) == 0  # centre inside the box
+    assert nearest_to_plate(boxes, [(28, 30, 30, 38, .9)]) == 0  # centre between the two (near tie): the larger stays first
+    assert nearest_to_plate(boxes, [(4, 10, 28, 58, .9)]) == 0  # the smaller "person" is the plate itself: skipped
+    far = 60 + PLATE_NEAR * 54 + 10
+    assert nearest_to_plate(boxes, [(far, 30, far + 4, 34, .9)]) is None  # nobody at the plate: size order
+    assert nearest_to_plate(boxes, []) is None
+
+
 def test_locked_tracker_never_hands_the_track_to_someone_else():
     tracker = PersonTracker(max_missed=5)
     tracker.seed([100, 100, 200, 300])

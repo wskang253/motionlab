@@ -79,19 +79,62 @@ def test_auto_upload_is_recognised_then_analysed_with_that_exercise(app, video):
                            data={"exercise": "lunge"}).status_code == 422
 
 
-def test_compared_auto_record_follows_the_decided_one(app, video):
+def test_compared_auto_record_is_recognised_and_checked_against_the_decided_one(app, video):
+    """RV-10 (2026-12-07): the second video is recognised by itself too; the same answer is kept as the model's."""
     with TestClient(app) as client:
         sid = upload(client, video).json()["session"]["id"]
         rid = client.post("/api/references", files={"file": ("ref.mp4", video, "video/mp4")},
                           data={"exercise": "auto"}).json()["reference"]["id"]
         assert client.post(f"/api/sessions/{sid}/reference", json={"reference_id": rid}).status_code == 200  # both 'auto'
         run_next(app)  # my video: recognised by the model
-        run_next(app)  # the reference: follows it, no second recognition
+        run_next(app)  # the reference: recognised as well, agrees with mine
         reference = client.get(f"/api/sessions/{sid}/reference-detail").json()["record"]
-        assert reference["exercise"] == "deadlift" and reference["exercise_detection"] == {"exercise": "deadlift", "source": "linked"}
-        assert app.state.calls == {"detect": 1, "analysed": ["deadlift", "deadlift"]}
+        detection = reference["exercise_detection"]
+        assert reference["exercise"] == "deadlift" and detection["source"] == "model" and detection["linked"] == "deadlift"
+        assert "linked_mismatch" not in detection
+        assert app.state.calls == {"detect": 2, "analysed": ["deadlift", "deadlift"]}
         other = upload(client, video, "squat", "two").json()["session"]["id"]
         assert client.post(f"/api/sessions/{other}/reference", json={"reference_id": rid}).status_code == 400
+
+
+@pytest.mark.parametrize("answer, confident, expected, source, mismatch", [
+    ("squat", True, "squat", "model", True),          # a sure different answer: kept and marked, not compared
+    ("squat", False, "deadlift", "linked", False),    # unsure: follows the compared record, the guess is kept
+    (None, None, "deadlift", "linked", False),        # recognition failed: follows the compared record
+])
+def test_compared_auto_record_with_a_different_answer(app, video, monkeypatch, answer, confident, expected, source, mismatch):
+    with TestClient(app) as client:
+        sid = upload(client, video).json()["session"]["id"]
+        rid = client.post("/api/references", files={"file": ("ref.mp4", video, "video/mp4")},
+                          data={"exercise": "auto"}).json()["reference"]["id"]
+        client.post(f"/api/sessions/{sid}/reference", json={"reference_id": rid}).raise_for_status()
+        run_next(app)  # mine: deadlift
+
+        def second(path, progress, cancelled, *, target=None, keep=None):
+            if answer is None:
+                raise ValueError("영상 앞부분에서 운동자를 충분히 찾지 못해 종목을 자동으로 알아내지 못했습니다.")
+            return {"exercise": answer, "probabilities": {"squat": .7, "bench_press": .1, "deadlift": .2},
+                    "confident": confident, "seconds": 10.0, "frames": 150, "model": stgcn.VERSION}
+        monkeypatch.setattr("app.analysis.detect_exercise", second)
+        run_next(app)
+        reference = client.get(f"/api/sessions/{sid}/reference-detail").json()["record"]
+        detection = reference["exercise_detection"]
+        assert reference["status"] == "completed" and reference["exercise"] == expected
+        assert detection["source"] == source and detection["linked"] == "deadlift"
+        assert bool(detection.get("linked_mismatch")) is mismatch
+        assert detection.get("model_exercise") == ("squat" if confident is False else None)
+        assert app.state.calls["analysed"] == ["deadlift", expected]
+
+
+def test_linked_rule_and_the_squat_threshold():
+    from app.analysis import recognition_confident, with_linked
+    own = {"exercise": "squat", "probabilities": {"squat": .7}, "confident": False, "source": "model"}
+    assert with_linked(own, None) is own and with_linked(None, None) is None
+    assert with_linked(own, "deadlift") == {"probabilities": {"squat": .7}, "exercise": "deadlift", "source": "linked",
+                                            "linked": "deadlift", "model_exercise": "squat"}
+    # 12-07: a squat answer is sure from 0.75 (other exercises from 0.6): most misses were other lifts taken for squat
+    assert not recognition_confident("squat", .749) and recognition_confident("squat", .75)
+    assert recognition_confident("deadlift", .6) and not recognition_confident("bench_press", .599)
 
 
 def test_owner_changes_the_exercise_of_a_finished_record(app, video):

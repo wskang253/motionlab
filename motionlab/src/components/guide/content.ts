@@ -264,7 +264,7 @@ const OFFLINE_ACCOUNT:GuideSection={
  needs:['MotionLabOffline 창 실행 중'],
  pipeline:[
   {title:'이 PC 사용자',detail:'처음 실행할 때 "이 PC" 사용자를 하나 만들고, 모든 화면이 이 사용자로 기록을 읽고 써요.',tech:'로그인 없음'},
-  {title:'보관',detail:'계정 정보 없이 SQLite 파일과 영상·결과 폴더를 %LOCALAPPDATA%\\MotionLabOffline\\data에 저장해요. 폴더를 복사하면 기록이 백업돼요.'},
+  {title:'보관',detail:'계정 정보 없이 SQLite 파일과 영상·결과 폴더를 %LOCALAPPDATA%\\MotionLabOffline\\data에 저장해요. 앱을 끈 뒤 앱 폴더의 기록_백업.cmd를 두 번 클릭하면 문서\\MotionLab 기록 백업 폴더에 검증된 백업 파일이 생겨요. 복원은 백업 파일을 기록_복원.cmd 위로 끌어다 놓고, 지금 기록은 지우지 않고 data-before-restore-날짜 폴더로 남겨 둬요. 다른 PC로 옮길 때도 같아요. API 키는 백업에서 제외해요. 단순 폴더 복사는 같은 PC·같은 경로로 되돌릴 때만 써요.'},
   {title:'서버 상태 확인',detail:'화면이 보이는 동안 12초마다 상태를 확인해, 분석 가능·다른 분석 처리 중·모델 준비 안 됨·연결 필요를 표시해요.'},
  ],
  usage:[

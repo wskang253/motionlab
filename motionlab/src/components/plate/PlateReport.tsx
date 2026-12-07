@@ -47,7 +47,11 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
  // Pairing and server data
  const [referenceId,setReferenceId]=useState(initialReferenceId),[refresh,setRefresh]=useState(0),[error,setError]=useState(''),[unplayable,setUnplayable]=useState(false);
  useEffect(()=>{setReferenceId(initialReferenceId);},[initialReferenceId]);
- const linked=useLinkedReference(session.id,referenceId,refresh,setError);
+ const pair=useLinkedReference(session.id,referenceId,refresh,setError);
+ // RV-10 (2026-12-07): a connected record analysed as another exercise (a sure recognition that differed, or a changed
+ // exercise) is never shown side by side; the picker explains it instead (the server's plate pair ignores it as well).
+ const pairExercise=pair?.record.exercise,crossed=pairExercise&&pairExercise!=='auto'&&pairExercise!==exercise?{other:pairExercise,mine:exercise}:null;
+ const linked=crossed?null:pair;
  const choices=useReferenceChoices(session.id,exercise,refresh,setError);
  // A reference without a complete repetition is not compared (the server reports the set alone, ref_issue no_reps).
  const other=linked?.analysis?.plate,hasRef=!!other&&other.repetitions.length>0;
@@ -170,7 +174,7 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
   <div className="plate-row">{posture}{geometry}</div>
   <details className="panel plate-joints"><summary>현재 순간의 관절 지표</summary><JointMetrics frame={frame} aspect={plate.width/plate.height} exercise={exercise}/></details>
   {(()=>{const notes=analysis.feedback.filter(t=>t.trim()!==usable?.summary?.trim());return notes.length>0&&<section className="panel plate-card"><h3>세트 관찰</h3>{notes.map((t,i)=><p className="plate-note" key={i}>{t}</p>)}</section>;})()}
-  <PlateReferencePicker referenceId={referenceId} choices={choices} linked={linked} hasPlateRef={hasRef} options={options} onOptions={setOptions} uploading={uploading} error={error}
+  <PlateReferencePicker referenceId={referenceId} choices={choices} linked={linked} crossed={crossed} hasPlateRef={hasRef} options={options} onOptions={setOptions} uploading={uploading} error={error}
    onLink={id=>void link(id)} onUpload={f=>void addReference(f)} onAbort={()=>abort.current?.()} onRetry={()=>void retryReference()} onChosen={()=>setRefresh(n=>n+1)}/>
  </>;
  const rail=<>
@@ -183,7 +187,7 @@ export function PlateReport({session,analysis,videoUrl,initialReferenceId,onRean
   {trackingNote&&<p className="notice" role="status">{trackingNote}</p>}
   {analysis.count_review?.message&&<p className="notice" role="status">{analysis.count_review.message}</p>}
   {analysis.plate_association?.message&&<p className="notice" role="status">{analysis.plate_association.message}</p>}
-  <PlateHeader exercise={exercise} plate={plate} other={other} refRepNo={refRep?.n} userGeo={usable?.user.geo} refGeo={usable?.ref?.geo} jointAdded={analysis.count_paths?.joint_added??0} detection={session.exercise_detection} onChangeExercise={APP_PREVIEW?undefined:onChangeExercise} busy={busy}/>
+  <PlateHeader exercise={exercise} plate={plate} other={other} refRepNo={refRep?.n} userGeo={usable?.user.geo} refGeo={usable?.ref?.geo} jointAdded={analysis.count_paths?.joint_added??0} refJointAdded={linked?.analysis?.count_paths?.joint_added??0} detection={session.exercise_detection} onChangeExercise={APP_PREVIEW?undefined:onChangeExercise} busy={busy}/>
   <PlateSplitLayout main={main} rail={rail}/>
  </div>;
 }

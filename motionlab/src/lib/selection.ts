@@ -17,8 +17,12 @@ export function boxPercent(box:readonly number[]):{left:number;top:number;width:
  const b=normBox(box);if(!b)return null;const r=(n:number)=>Math.round(n*1e4)/100;
  return {left:r(b[0]),top:r(b[1]),width:r(b[2]-b[0]),height:r(b[3]-b[1])};
 }
-/** Button label of candidate i (0 = largest box). */
-export const candidateLabel=(i:number)=>i===0?'1번 사람 (가장 크게 보임)':`${i+1}번 사람`;
+/** Button label of candidate i. The server puts the person at a detected plate first (plate_near), the rest largest first;
+ * `area` is the share of the largest box, so 1 marks the largest person wherever it sits in the list. */
+export function candidateLabel(i:number,candidate?:{area?:number;plate_near?:boolean}):string{
+ const notes=[candidate?.plate_near?'원판과 가장 가까움':'',(candidate?(candidate.area??0)>=.999:i===0)?'가장 크게 보임':''].filter(Boolean);
+ return `${i+1}번 사람${notes.length?` (${notes.join(' · ')})`:''}`;
+}
 /** Where the box sits horizontally in the (unmirrored) video. */
 export function boxSide(box:readonly number[]):string{const b=normBox(box);if(!b)return '';const c=(b[0]+b[2])/2;return c<1/3?'화면 왼쪽':c>2/3?'화면 오른쪽':'화면 가운데';}
 const TITLES:Record<Exercise,string>={squat:'똑바로 선 채로 2초간 가만히 있어 주세요',bench_press:'바를 든 채 팔을 펴고 2초간 유지해 주세요',deadlift:'바 앞에서 준비 자세로 2초간 유지해 주세요'};

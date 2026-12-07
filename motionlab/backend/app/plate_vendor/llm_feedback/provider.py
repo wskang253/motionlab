@@ -6,6 +6,7 @@ import re
 import socket
 import urllib.error
 import urllib.request
+from ... import key_store
 
 MODEL = 'gpt-6-luna'
 PROMPT_VERSION = 'plate-synthesis-4'
@@ -66,7 +67,7 @@ def _read(path):
 def key_source(saved=None):
     """Where the key comes from: 'app' (typed into the app) first, then the PLATE_OPENAI_KEY_FILE file or
     OPENAI_API_KEY set before start ('file' / 'env'), else None."""
-    if saved is not None and clean_key(_read(saved)):
+    if saved is not None and key_store.read(Path(saved), clean_key)[0]:
         return 'app'
     path = os.environ.get('PLATE_OPENAI_KEY_FILE')
     if path:
@@ -78,7 +79,7 @@ def load_key(saved=None):
     """Return a secret only to the HTTP adapter. Never put it into exception text."""
     source = key_source(saved)
     if source == 'app':
-        return clean_key(_read(saved))
+        return key_store.read(Path(saved), clean_key)[0]
     if source == 'file':
         return clean_key(_read(os.environ['PLATE_OPENAI_KEY_FILE']))
     if source == 'env':
@@ -87,29 +88,20 @@ def load_key(saved=None):
 
 
 def save_key(path, text):
-    """Store a key typed into the app (atomically, owner-only where the OS allows). ValueError when it is not a key."""
+    """Protect a key with Windows current-user DPAPI; never write plaintext."""
     key = clean_key(text)
     if not key:
         raise ValueError('key_invalid')
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + '.tmp')
-    with open(temp, 'w', encoding='utf-8', newline='') as handle:
-        handle.write(key)
-    try:
-        os.chmod(temp, 0o600)
-    except OSError:
-        pass
-    os.replace(temp, path)
+    key_store.save(Path(path), key)
     return key
 
 
 def delete_key(path):
-    try:
-        Path(path).unlink()
-        return True
-    except FileNotFoundError:
-        return False
+    return key_store.delete(Path(path))
+
+
+def saved_key_unreadable(path):
+    return key_store.read(Path(path), clean_key)[1]
 
 
 def key_hint(key):

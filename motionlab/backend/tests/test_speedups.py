@@ -1,5 +1,6 @@
 """Speed changes of 2026-12-07 that must not change any result: the plate corner search in a crop, the exercise
-recognition's poses taken over by the analysis, saved GPU/CPU choices, and throttled progress/cancel database calls."""
+recognition's poses taken over by the analysis, and throttled progress/cancel database calls. The saved GPU/CPU choice of the
+same morning was removed again (user decision); the test below keeps it removed."""
 from __future__ import annotations
 import asyncio
 import json
@@ -146,52 +147,21 @@ def devices(tmp_path, monkeypatch):
     return log, model
 
 
-def test_model_device_choice_is_measured_once_and_reused(devices, tmp_path):
+def test_device_choice_is_measured_at_every_start_and_never_saved(devices, tmp_path):
+    """The saved GPU/CPU choice (12-07 morning) was removed the same day (user decision): a comparison made while the PC was
+    busy stayed in use, for about 1 s less start time. Every start measures again and nothing is written."""
     log, model = devices
     assert onnx_device.session(model).provider == pd.CPU  # slower GPU: CPU chosen after measuring
-    assert log["timed"] == 2 and log["made"] == [pd.CPU, pd.GPU["dml"]]
-    saved = json.loads((tmp_path / onnx_device.CHOICES_FILE).read_text(encoding="utf-8"))
-    assert [v["provider"] for v in saved.values()] == ["CPU"]
-    log["made"].clear()
-    assert onnx_device.session(model).provider == pd.CPU  # next start: no GPU session, no measuring
-    assert log["timed"] == 2 and log["made"] == [pd.CPU]
-    assert onnx_device.DECISIONS["pose.onnx"]["saved"] is True
-    model.write_bytes(b"new model")  # another model file: measured again
+    assert onnx_device.session(model).provider == pd.CPU and log["timed"] == 4  # measured again
     log["gpu_ms"] = 2
-    assert onnx_device.session(model).provider == pd.GPU["dml"] and log["timed"] == 4
-    log["made"].clear()
-    assert onnx_device.session(model).provider == pd.GPU["dml"] and log["made"] == [pd.GPU["dml"]] and log["timed"] == 4
-    log["gpu_fails"] = True  # the saved GPU no longer starts: measured again, CPU kept, nothing saved for a failed GPU
-    assert onnx_device.session(model).provider == pd.CPU and log["timed"] == 4
-
-
-def test_no_saving_without_a_data_folder(devices, monkeypatch, tmp_path):
-    log, model = devices
-    monkeypatch.delenv("MOTIONLAB_DATA_DIR")
-    onnx_device.session(model)
-    onnx_device.session(model)
-    assert log["timed"] == 4 and not (tmp_path / onnx_device.CHOICES_FILE).exists()
-
-
-def test_plate_device_choice_is_reused_at_the_next_start(devices):
-    log, model = devices
+    assert onnx_device.session(model).provider == pd.GPU["dml"] and log["timed"] == 6
     feed = {"images": np.zeros((1, 3, 8, 8), np.float32)}
-    first = pd.PlateRuntime(str(model), "auto", (pd.GPU["dml"], pd.CPU))
-    first.run(None, feed)
-    assert first.get_providers() == [pd.CPU] and first.reason == "gpu_not_faster" and log["timed"] == 2
-    log["made"].clear()
-    second = pd.PlateRuntime(str(model), "auto", (pd.GPU["dml"], pd.CPU))
-    second.run(None, feed)
-    assert log["made"] == [pd.CPU] and log["timed"] == 2  # no GPU session and no second measurement
-    assert second.status()["fallback_reason"] == "gpu_not_faster" and second.status()["cpu_ms"] == 10
-    log["gpu_ms"] = 2
-    model.write_bytes(b"faster on GPU")
-    third = pd.PlateRuntime(str(model), "auto", (pd.GPU["dml"], pd.CPU))
-    third.run(None, feed)
-    assert third.get_providers()[0] == pd.GPU["dml"] and log["timed"] == 4
-    fourth = pd.PlateRuntime(str(model), "auto", (pd.GPU["dml"], pd.CPU))
-    fourth.run(None, feed)
-    assert fourth.get_providers()[0] == pd.GPU["dml"] and log["timed"] == 4 and fourth.status()["gpu_ms"] == 2
+    for _ in range(2):
+        plate = pd.PlateRuntime(str(model), "auto", (pd.GPU["dml"], pd.CPU))
+        plate.run(None, feed)
+        assert plate.get_providers()[0] == pd.GPU["dml"]
+    assert log["timed"] == 10  # two plate starts, two comparisons each
+    assert list(tmp_path.iterdir()) == [model]  # no device-choices.json in the data folder
 
 
 def test_progress_and_cancel_reach_the_database_at_most_every_interval(tmp_path, monkeypatch):

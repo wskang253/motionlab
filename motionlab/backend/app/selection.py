@@ -2,18 +2,21 @@
 
 Uploads: `scan_people` looks at the first seconds with the person detector only. When two or more people of comparable size
 are visible, the analysis waits for the user to pick one (session status 'needs_selection') and then follows that person with
-a locked `PersonTracker`. Live: `StartPoseSelector` picks the person who holds the exercise's start pose still for two seconds,
+a locked `PersonTracker`. The person at a detected plate is offered first (preselected), the others by size. Live: `StartPoseSelector` picks the person who holds the exercise's start pose still for two seconds,
 then `CameraCheck` holds counting back until the camera angle lets the counted joint angle be read (start pose seen for one
 second; bench press and deadlift only from the side).
 Selection only decides which detected person to follow; it never invents a pose or a count.
 """
 from __future__ import annotations
+import logging
 from pathlib import Path
 from typing import Callable
 import cv2
 import numpy as np
 from .counter import RULES, joint_angle
 from .inference import box_iou
+
+log = logging.getLogger("motionlab")
 
 SCAN_SECONDS = 3.0  # people present at the start are the ones the tracker could confuse
 SCAN_STEP = .5
@@ -44,11 +47,64 @@ def candidates_of(boxes: np.ndarray, share: float = CANDIDATE_SHARE, limit: int 
     return boxes[order]
 
 
-def scan_people(path: Path, engine, is_cancelled: Callable[[], bool] = lambda: False) -> dict | None:
+PLATE_SCORE = .3  # a confident plate detection (the plate tracker's score_high)
+PLATE_NEAR = .5  # a plate centre within half a body height of the person's box counts as "at the bar"
+PLATE_TIE = .05  # gaps this close are a tie: the larger person stays first, as before
+PLATE_COVER = .5  # a "person" box that is mostly a plate box (the plate itself seen as a person) is not the lifter
+
+
+def plate_boxes(image: np.ndarray) -> list[tuple[float, float, float, float, float]]:
+    """Confident plates in one frame (pixel xyxy + score) from the team plate detector; [] without the model or on any
+    detector failure (the selection then keeps the size order)."""
+    from .plate import model_path
+    path = model_path()
+    if not path.is_file():
+        return []
+    try:
+        from .plate_device import configured_device
+        from .plate_vendor.core.recog.plate import OnnxPlateDetector
+        found = OnnxPlateDetector(str(path), device=configured_device())(image)
+    except Exception as error:  # noqa: BLE001  the ranking is a convenience, never a reason to fail the upload
+        log.warning("Plate detection for the person selection failed: %s", error)
+        return []
+    return [(*map(float, d.box), float(d.score)) for d in found if d.score >= PLATE_SCORE]
+
+
+def plate_gap(box, plates) -> float:
+    """Distance from the nearest plate centre to the person's box, in box heights (0 when the centre is inside)."""
+    x0, y0, x1, y1 = (float(v) for v in box[:4])
+    gaps = [float(np.hypot(max(x0 - cx, 0., cx - x1), max(y0 - cy, 0., cy - y1))) / max(y1 - y0, 1.)
+            for cx, cy in (((p[0] + p[2]) / 2, (p[1] + p[3]) / 2) for p in plates)]
+    return min(gaps, default=float("inf"))
+
+
+def plate_cover(box, plates) -> float:
+    """Largest share of the person's box covered by one plate box."""
+    x0, y0, x1, y1 = (float(v) for v in box[:4])
+    area = max((x1 - x0) * (y1 - y0), 1e-9)
+    return max((max(min(x1, p[2]) - max(x0, p[0]), 0.) * max(min(y1, p[3]) - max(y0, p[1]), 0.) / area for p in plates),
+               default=0.)
+
+
+def nearest_to_plate(boxes: np.ndarray, plates) -> int | None:
+    """Index of the candidate at the plate (boxes largest first), or None when no candidate is near a plate.
+
+    A near tie keeps the larger person; a box that is mostly a plate is skipped."""
+    gaps = [plate_gap(box, plates) if plate_cover(box, plates) < PLATE_COVER else float("inf") for box in boxes]
+    best = min(gaps, default=float("inf"))
+    if best > PLATE_NEAR:
+        return None
+    return next(i for i, gap in enumerate(gaps) if gap <= best + PLATE_TIE)
+
+
+def scan_people(path: Path, engine, is_cancelled: Callable[[], bool] = lambda: False, plates: Callable | None = None) -> dict | None:
     """Selection request when the first seconds show two or more comparable people, else None.
 
-    Returns {time, width, height, scanned_frames, candidates: [{box: normalised xyxy, area: share of the largest}]} for the
-    earliest such frame: the chosen box seeds the tracker from the first analysed frame, so it must come from as early as possible."""
+    Returns {time, width, height, scanned_frames, candidates: [{box: normalised xyxy, area: share of the largest,
+    plate_near?: true}], plate?: {box, score}} for the earliest such frame: the chosen box seeds the tracker from the first
+    analysed frame, so it must come from as early as possible. Candidates are ordered largest first, except that the person
+    at a confidently detected plate in that frame comes first (2026-12-07, user decision): the picker preselects the first
+    candidate, the user still confirms. `plates` (image -> plate_boxes rows) exists for tests."""
     capture = cv2.VideoCapture(str(path))
     try:
         fps = float(capture.get(cv2.CAP_PROP_FPS)) or 30.
@@ -70,15 +126,23 @@ def scan_people(path: Path, engine, is_cancelled: Callable[[], bool] = lambda: F
             next_time, scanned = next_time + SCAN_STEP, scanned + 1
             boxes = candidates_of(engine.detect(image))
             if len(boxes) >= 2:
-                best = (time, boxes)
+                best = (time, boxes, image)
                 break
         if best is None:
             return None
-        time, boxes = best
+        time, boxes, image = best
+        found = (plates or plate_boxes)(image)
+        near = nearest_to_plate(boxes, found) if found else None
+        order = list(range(len(boxes))) if near is None else [near] + [i for i in range(len(boxes)) if i != near]
         areas, scale = areas_of(boxes), np.array([width, height, width, height], dtype=np.float64)
-        return {"time": round(float(time), 3), "width": width, "height": height, "scanned_frames": scanned,
-                "candidates": [{"box": [round(float(v), 5) for v in np.clip(box / scale, 0, 1)],
-                                "area": round(float(area / areas[0]), 3)} for box, area in zip(boxes, areas)]}
+        normal = lambda box: [round(float(v), 5) for v in np.clip(np.asarray(box[:4], dtype=np.float64) / scale, 0, 1)]
+        selection = {"time": round(float(time), 3), "width": width, "height": height, "scanned_frames": scanned,
+                     "candidates": [{"box": normal(boxes[i]), "area": round(float(areas[i] / areas.max()), 3),
+                                     **({"plate_near": True} if i == near else {})} for i in order]}
+        if near is not None:
+            plate = min(found, key=lambda p: plate_gap(boxes[near], [p]))
+            selection["plate"] = {"box": normal(plate), "score": round(plate[4], 3)}
+        return selection
     finally:
         capture.release()
 

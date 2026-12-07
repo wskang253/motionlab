@@ -20,7 +20,7 @@ def test_saved_key_comes_first_and_is_cleaned(tmp_path, monkeypatch):
     monkeypatch.setenv('OPENAI_API_KEY', 'sk-env-' + 'b' * 30)
     assert provider.key_source(saved) == 'env'
     provider.save_key(saved, f'  OPENAI_API_KEY="{KEY}"\n')
-    assert saved.read_text(encoding='utf-8') == KEY            # stored cleaned, nothing else
+    assert KEY.encode() not in saved.read_bytes()             # current-user DPAPI, never plaintext
     assert provider.key_source(saved) == 'app' and provider.load_key(saved) == KEY
     assert provider.key_hint(KEY) == '…WXYZ'
     with pytest.raises(ValueError):
@@ -49,11 +49,12 @@ def test_key_api_is_offline_only_and_never_returns_the_key(tmp_path):
         assert client.get('/api/ai-key').json()['editable'] is True
         bad = client.put('/api/ai-key', json={'key': 'not a key'})
         assert bad.status_code == 400 and 'not a key' not in bad.text
-        assert client.put('/api/ai-key', json={'key': KEY, 'extra': 1}).status_code == 422
+        invalid = client.put('/api/ai-key', json={'key': KEY, 'extra': KEY})
+        assert invalid.status_code == 422 and KEY not in invalid.text
         saved = client.put('/api/ai-key', json={'key': KEY})
         assert saved.status_code == 200 and KEY not in saved.text
         assert saved.json() == {'source': 'app', 'saved': True, 'hint': '…WXYZ', 'editable': True}
-        assert (tmp_path / 'data' / provider.SAVED_KEY).read_text(encoding='utf-8') == KEY
+        assert KEY.encode() not in (tmp_path / 'data' / provider.SAVED_KEY).read_bytes()
         assert KEY not in client.get('/api/ai-key').text
         assert app.state.feedback.provider.configured()
         assert client.delete('/api/ai-key').json() == {'source': None, 'saved': False, 'hint': None, 'editable': True}

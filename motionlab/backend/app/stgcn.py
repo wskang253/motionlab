@@ -23,6 +23,9 @@ lockout, as the rule counter did).
 from __future__ import annotations
 
 import os
+import hashlib
+import json
+import threading
 from collections import deque
 from pathlib import Path
 
@@ -44,6 +47,8 @@ NO_REPS = {"squat": "완전한 반복을 확인하지 못했습니다. 선 자�
            "deadlift": "완전한 반복을 확인하지 못했습니다. 바닥의 준비 자세부터 들어 올리는 동작 전체를 촬영해 주세요."}
 
 _SESSION = None
+_MODEL_SHA256 = None
+_SESSION_LOCK = threading.Lock()
 
 
 def model_path() -> Path:
@@ -55,15 +60,48 @@ def available() -> bool:
     return os.getenv("MOTIONLAB_STGCN", "on") != "off" and model_path().is_file()
 
 
+def verified_model() -> tuple[bytes, str]:
+    """Read and verify the exact bytes passed to ORT, never silently replace a corrupt model with rules."""
+    path = model_path()
+    try:
+        action = json.loads((path.parent.parent / 'manifest.json').read_text(encoding='utf-8'))['action']
+        expected = action['sha256']
+        if (action['file'] != f'stgcn/{MODEL_NAME}' or tuple(action['classes']) != CLASSES
+                or action['phases'] != ['ready', 'down', 'up']
+                or not isinstance(expected, str) or len(expected) != 64):
+            raise ValueError()
+        data = path.read_bytes()
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != expected:
+            raise ValueError()
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ValueError('관절 횟수 모델의 파일·규격이 manifest와 다릅니다. 원래 모델 파일과 manifest를 다시 확인해 주세요.') from None
+    return data, actual
+
+
 def session():
-    """One CPU session (a 32-frame window takes about 3 ms; the GPU would not pay for the transfer)."""
-    global _SESSION
-    if _SESSION is None:
+    """One verified CPU session; load bytes once so verification and inference cannot use different files."""
+    global _SESSION, _MODEL_SHA256
+    with _SESSION_LOCK:
+        if _SESSION is not None:
+            return _SESSION
+        data, fingerprint = verified_model()
         import onnxruntime as ort
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
-        _SESSION = ort.InferenceSession(str(model_path()), sess_options=options, providers=["CPUExecutionProvider"])
+        candidate = ort.InferenceSession(data, sess_options=options, providers=["CPUExecutionProvider"])
+        expected = [('pose_window', [1, 4, 32, 17, 1]), ('action_logits', [1, 3]), ('phase_logits', [1, 3, 3])]
+        nodes = candidate.get_inputs() + candidate.get_outputs()
+        if len(nodes) != len(expected) or any(n.name != name or n.shape != shape or n.type != 'tensor(float)'
+                                              for n, (name, shape) in zip(nodes, expected)):
+            raise ValueError('관절 횟수 모델의 입력·출력 규격이 맞지 않습니다. 원래 모델 파일을 확인해 주세요.')
+        _SESSION, _MODEL_SHA256 = candidate, fingerprint
     return _SESSION
+
+
+def model_fingerprint() -> str:
+    session()
+    return _MODEL_SHA256
 
 
 def torso_length(points: np.ndarray, aspect_ratio: float) -> float:
