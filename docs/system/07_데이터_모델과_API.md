@@ -1,6 +1,6 @@
 # 데이터 모델과 API
 
-- 문서 ID: SYS-07 · 버전: 3.2 · 최종 수정: 2026-12-07 · 작성: MotionLab 팀
+- 문서 ID: SYS-07 · 버전: 3.3 · 최종 수정: 2026-12-07 · 작성: MotionLab 팀
 - 목적: 저장 구조·요청 경로·응답 필드·소유권 요약.
 - 관련 문서: [문서 안내](00_문서_안내_및_변경_절차.md), [수치·계산식](11_수치와_지표_계산식.md)
 
@@ -136,7 +136,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 | 인물-원판 연결 | plate_association(version=wrist-plate-1.1.0,status=supported/unverified,reason,message,repetitions). 반복별 wrist/samples/coverage/correlation/slope/offset_residual/failed/passed 기록(slope·failed는 1.1.0부터, 이전 결과에는 없음). 연결 임계값은 SYS-11; 선택 인물에만 적용. 저장된 과거 결과는 자동으로 다시 계산하지 않음 |
 | 리포트 | version2, posture_comparison.status no_reference/available/source_mismatch 및 message. 출처 불일치 시 각도 비교 d/se/lim/k=null, hit=false. 개별 관찰은 유지 |
 | 규칙 버전 | 현재 team-plate-motionlab-1.5.0(1.0.0 최초 → 1.1.0 벤치 코어 키 수정 → 1.3.0 11-12 검토 수정 → 1.4.0 11-13 스쿼트 low_plate_tracking → 1.5.0 11-29 원판+포즈 경로 전환). 관절 cycle-1.3.0(칼만 필터 관절). 피드백 feedback-service-3+motionlab-3. 기존 분석 JSON을 자동 덮어쓰지 않음 |
-| plate_execution | 분석 최상위 선택 필드: requested(auto/cpu/cuda/dml), providers(최종 세션 provider 목록; 개별 연산 GPU 실행률 아님), fallback_reason(null/gpu_unavailable/gpu_initialization_failed/gpu_probe_failed/gpu_not_faster/gpu_runtime_failed), gpu_ms/cpu_ms(첫 입력 평균 측정시간 ms 또는 null; 12-07 공개본에서는 이전 실행에서 재어 저장한 값일 수 있고, 다음 최종본부터는 항상 그 실행에서 잰 값). 관절 대체에도 보존, 과거 결과 필드 없음 허용. 예외 원문·모델 경로 노출 없음 |
+| plate_execution | 분석 최상위 선택 필드: requested(auto/cpu/cuda/dml), providers(최종 세션 provider 목록; 개별 연산 GPU 실행률 아님), fallback_reason(null/gpu_unavailable/gpu_initialization_failed/gpu_probe_failed/gpu_not_faster/gpu_runtime_failed), gpu_ms/cpu_ms(첫 입력 평균 측정시간 ms 또는 null; 12-07 오전 공개본에서는 이전 실행에서 재어 저장한 값일 수 있고, 12-07 오후 공개본부터는 항상 그 실행에서 잰 값). 관절 대체에도 보존, 과거 결과 필드 없음 허용. 예외 원문·모델 경로 노출 없음 |
 | GPU 중도 실패 | 부분 결과를 버리고 원판 분석을 처음부터 CPU로 재실행한 결과만 저장 |
 
 새 원판 분석에 대해서는 이 절이 관절 분석 설명보다 우선합니다. 이전 저장 결과·실시간 관절 분석은 기존 규격을 유지하며, 저장된 과거 결과를 새 규칙으로 자동 재계산하지 않습니다.
@@ -209,6 +209,7 @@ AI 설명은 별도 {data}/feedback/feedback.sqlite3(§7). 원본: `motionlab/ba
 
 | 버전 | 날짜 | 변경 내용 |
 |---|---|---|
+| 3.3 | 2026-12-07 | gpu_ms/cpu_ms 매 실행 측정값이 12-07 오후 공개본부터임을 명시 |
 | 3.2 | 2026-12-07 | 인물 선택 selection 형식과 원판 가까운 첫 후보(plate_near·plate), 자동 인식 스쿼트 0.75 기준과 비교 기록 종목 확인(linked·linked_mismatch·model_exercise·recognition), gpu_ms/cpu_ms가 다음 최종본부터 매 실행 측정값 |
 | 3.1 | 2026-12-07 | count_model.sha256·키 DPAPI 저장/이전·warning·503·422 원문 비노출 |
 | 3.0 | 2026-12-07 | 오프라인 기록의 절대 경로·검증 백업·다른 경로 복원·키 제외 명시 |
