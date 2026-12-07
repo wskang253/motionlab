@@ -47,11 +47,23 @@ class PlateTracker:
     def _seed(self, gray, box):
         x0, y0, x1, y1 = box
         cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2
-        mask = np.zeros_like(gray)
-        cv2.circle(mask, (int(cx), int(cy)), max(2, int(r * self.cfg.inner)), 255, -1)
-        cv2.circle(mask, (int(cx), int(cy)), int(r * self.cfg.hub), 0, -1)
-        p = cv2.goodFeaturesToTrack(gray, self.cfg.max_pts, 0.01, 5, mask=mask)
-        self.pts = p if p is not None else np.empty((0, 1, 2), np.float32)
+        # MotionLab 2026-12-07 (speed): corners are searched in a crop around the mask instead of the whole frame. The mask
+        # disc lies inside the crop with an 8 px margin (more than the 3x3 corner window), so every masked pixel's corner score,
+        # the 0.01 x best threshold and the 5 px spacing are the same as on the full frame (same points, same order); about 8 of
+        # the 34 s plate time on a 19 s 720p video.
+        ix, iy = int(cx), int(cy)
+        pad = max(2, int(r * self.cfg.inner)) + 8
+        a0, b0 = max(0, ix - pad), max(0, iy - pad)
+        a1, b1 = min(gray.shape[1], ix + pad + 1), min(gray.shape[0], iy + pad + 1)
+        if a1 <= a0 or b1 <= b0:
+            self.pts = np.empty((0, 1, 2), np.float32)
+            return
+        roi = gray[b0:b1, a0:a1]
+        mask = np.zeros_like(roi)
+        cv2.circle(mask, (ix - a0, iy - b0), max(2, int(r * self.cfg.inner)), 255, -1)
+        cv2.circle(mask, (ix - a0, iy - b0), int(r * self.cfg.hub), 0, -1)
+        p = cv2.goodFeaturesToTrack(roi, self.cfg.max_pts, 0.01, 5, mask=mask)
+        self.pts = p + np.array([a0, b0], np.float32) if p is not None else np.empty((0, 1, 2), np.float32)
 
     def start(self, gray, box):
         self.box = tuple(map(float, box))

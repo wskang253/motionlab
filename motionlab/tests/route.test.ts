@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {HOME,lastWeek,parseRoute,routeSearch,seoulDate,shiftDate,statusGroup,toView} from '../src/components/home/route.ts';
 test('statusGroup: waiting for the exerciser choice is in progress, not failed',()=>{
  assert.equal(statusGroup('needs_selection'),'active');assert.equal(statusGroup('queued'),'active');assert.equal(statusGroup('processing'),'active');
@@ -33,4 +34,10 @@ test('records keeps a valid ?date= day; invalid or misplaced dates are dropped',
  assert.deepEqual(parseRoute('?view=history&date=2026-10-13').date,'2026-10-13');
  assert.deepEqual(parseRoute('?view=records&date=2026-02-30'),{view:'records',id:null,focus:null});
  assert.deepEqual(parseRoute('?view=stats&date=2026-10-13'),{view:'stats',id:null,focus:null});
+});
+test('a records link with ?date= opens the calendar tab, so that day is visible (12-06: stats "기록 보기" landed on 운동 진행)',()=>{
+ const records=readFileSync('src/components/records/RecordsView.tsx','utf8'),hub=readFileSync('src/components/training/TrainingHub.tsx','utf8');
+ assert.match(records,/<TrainingHub .*initialTab=\{initialDate\?'calendar':'workout'\}/);
+ assert.match(hub,/\[tab,setTab\]=useState<string>\(initialTab\)/);
+ assert.match(hub,/initialTab='workout'/); // a plain ?view=records still starts on 운동 진행
 });

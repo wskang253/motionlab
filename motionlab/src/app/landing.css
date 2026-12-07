@@ -625,13 +625,14 @@ button.tour-kpi:hover { background:var(--lp-gray); }
  .tour-window-bar .tour-dots { display:none; }
  .ug-top-row { gap:8px; padding-inline:12px; }
  .ug-top .lp-logo small,.ug-top .lp-btn-quiet { display:none; }
- .ug-search { flex:1; }
+ .ug-search { flex:1; min-width:0; } /* 2026-12-06: the input's own width pushed 다운로드 off a 390px screen */
  .ug-steps li { padding-left:56px; }
  .ug-pager { flex-direction:column; }
  .ug-pager a { max-width:none; }
 }
 @media (max-width:420px){
  .lp-nav-actions .lp-btn-quiet { display:none; }
+ .ug-top .lp-logo { font-size:0; gap:0; } /* guide header: mark only, the name stays for screen readers */
  .tour-pair { grid-template-columns:minmax(0,1fr); }
  .tour-scale { grid-template-columns:minmax(0,1fr); }
  .tour-scale em { grid-row:auto; grid-column:auto; }

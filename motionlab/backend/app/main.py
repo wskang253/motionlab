@@ -41,6 +41,8 @@ MAX_BODY_BYTES = MAX_RAW_UPLOAD_BYTES + 1024 * 1024
 # Live webcam: person detector on every n-th frame, the tracked joint box in between (see inference.PersonTracker).
 LIVE_DETECT_EVERY = env_int("MOTIONLAB_LIVE_DETECT_EVERY", 2, 1, 10)
 LIVE_LOST_SECONDS = 3.0  # the chosen exerciser unseen this long: choose again by the start pose
+CANCEL_CHECK_SECONDS = .25  # a running analysis notices a cancel (or retry) within this time
+PROGRESS_WRITE_SECONDS = .5  # progress is written at most this often within one stage
 
 
 class BodyLimitExceeded(Exception):
@@ -151,22 +153,27 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 if not cancelled():
                     await asyncio.to_thread(store.await_selection, session_id, generation, selection)
                 return
+        reuse: dict[str, Any] = {}  # the recognition's poses for the first seconds, taken over by the analysis (PosePrefix)
         if job["exercise"] == "auto":  # 종목 자동 인식, or the exercise of the already decided compared record
             from .analysis import detect_exercise
             linked = await asyncio.to_thread(store.linked_exercise, session_id)
             if linked:
                 detection = {"exercise": linked, "source": "linked"}
             else:
-                detection = {**await asyncio.to_thread(detect_exercise, path, progress, cancelled, target=target), "source": "model"}
+                kept: list = []
+                detection = {**await asyncio.to_thread(detect_exercise, path, progress, cancelled, target=target, keep=kept),
+                             "source": "model"}
+                reuse = {"prefix": kept[0]} if kept else {}
             if cancelled() or not await asyncio.to_thread(store.set_exercise, session_id, generation, detection["exercise"], detection):
                 return
             job = {**job, "exercise": detection["exercise"]}
         options = json.loads(job["plate_options"]) if job.get("plate_options") else None
         if options:
             from .plate import analyze_plate_video
-            result = await asyncio.to_thread(analyze_plate_video, path, job["exercise"], options, progress, cancelled, target=target)
+            result = await asyncio.to_thread(analyze_plate_video, path, job["exercise"], options, progress, cancelled, target=target,
+                                             **reuse)
         else:
-            result = await asyncio.to_thread(analyze_video, path, job["exercise"], progress, cancelled, target=target)
+            result = await asyncio.to_thread(analyze_video, path, job["exercise"], progress, cancelled, target=target, **reuse)
         if not cancelled():
             await asyncio.to_thread(store.complete, session_id, generation, result)
 
@@ -181,11 +188,23 @@ def create_app(data_dir: Path | str | None = None, *, start_worker: bool = True)
                 app.state.worker_last_tick = time.time()
                 if job:
                     session_id, generation = job["id"], job["generation"]
+                    # The analyses report every frame; the database is read and written at most every CANCEL_CHECK_SECONDS /
+                    # PROGRESS_WRITE_SECONDS (a new stage is written at once). 2026-12-07: about 6.5 ms a frame before.
+                    seen = {"checked": float("-inf"), "cancelled": False, "written": float("-inf"), "stage": None}
 
                     def cancelled():
-                        return app.state.stopping or not store.is_current(session_id, generation)
+                        if app.state.stopping:
+                            return True
+                        now = time.monotonic()
+                        if not seen["cancelled"] and now - seen["checked"] >= CANCEL_CHECK_SECONDS:
+                            seen["checked"], seen["cancelled"] = now, not store.is_current(session_id, generation)
+                        return seen["cancelled"]
 
                     def progress(value: float, stage: str):
+                        now = time.monotonic()
+                        if stage == seen["stage"] and now - seen["written"] < PROGRESS_WRITE_SECONDS:
+                            return
+                        seen["written"], seen["stage"] = now, stage
                         store.progress(session_id, generation, float(value), stage)
                         app.state.worker_last_progress = time.time()
 

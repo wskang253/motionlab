@@ -25,7 +25,7 @@ export function PlateSplitLayout({main,rail}:{main:ReactNode;rail:ReactNode}){
   if(next==null)return;e.preventDefault();e.stopPropagation();set(next);};
  useEffect(()=>{if(!dragging)return;const b=document.body.style,prev=[b.userSelect,b.cursor];b.userSelect='none';b.cursor='col-resize';return()=>{b.userSelect=prev[0];b.cursor=prev[1];};},[dragging]);
  return <div className={`plate-layout ${dragging?'resizing':''}`} ref={box} style={{['--plate-rail' as string]:`${width}px`}}>
-  <main className="plate-main">{main}</main>
+  <div className="plate-main">{main}</div>{/* a div, not a second main landmark: the app shell already has the one (12-06) */}
   <div className={`plate-split ${dragging?'drag':''}`} role="separator" aria-orientation="vertical" aria-label="영상 구역과 설명 구역 너비 조절" aria-valuemin={MIN} aria-valuemax={MAX} aria-valuenow={width}
    aria-valuetext={`설명 구역 ${width}픽셀`} tabIndex={0} title="드래그해서 영상·설명 너비 조절 · 두 번 눌러 기본값" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
    onDoubleClick={()=>set(DEFAULT)} onKeyDown={key}/>

@@ -31,7 +31,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr("app.selection.scan_people", lambda *a, **k: None)  # one person: no choice step
     calls = {"detect": 0, "analysed": []}
 
-    def detect(path, progress, cancelled, *, target=None):
+    def detect(path, progress, cancelled, *, target=None, keep=None):
         calls["detect"] += 1
         return {"exercise": "deadlift", "probabilities": {"squat": .1, "bench_press": .05, "deadlift": .85},
                 "confident": True, "seconds": 10.0, "frames": 150, "model": stgcn.VERSION}

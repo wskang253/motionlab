@@ -41,3 +41,16 @@ test('result and comparison help follow the plate report when it is on screen',(
  // The online account help still talks about logging in; the offline build has no account (OFFLINE is off in tests).
  assert.match(HELP_STEPS.account.map(s=>s.text).join(' '),/로그인/);
 });
+test('result delete confirm: focus on 돌아가기, Escape closes, Tab stays inside, focus back to 기록 삭제 (FR-THEME-02, 12-06)',()=>{
+ const src=readFileSync('src/components/ResultViewer.tsx','utf8');
+ assert.match(src,/<button ref=\{deleteCancel\}[^<]*>돌아가기<\/button>/);
+ assert.match(src,/ref=\{deleteTrigger\} onClick=\{\(\)=>setConfirmDelete\(true\)\}/);
+ assert.match(src,/role="dialog" aria-modal="true" aria-labelledby="delete-title" onClick=\{e=>e\.stopPropagation\(\)\} onKeyDown=\{deleteKeys\}>/);
+ assert.match(src,/if\(confirmDelete\)\{deleteWasOpen\.current=true;deleteCancel\.current\?\.focus\(\);\}else if\(deleteWasOpen\.current\)\{[^}]*deleteTrigger\.current\?\.focus\(\);\}/);
+ assert.match(src,/e\.key==='Escape'\)\{e\.stopPropagation\(\);setConfirmDelete\(false\)/);
+});
+test('one main landmark: app screens must not render a second <main> inside the shell (12-06, plate report)',()=>{
+ const walk=(dir:string):string[]=>readdirSync(dir).flatMap(n=>{const p=join(dir,n);return statSync(p).isDirectory()?walk(p):p.endsWith('.tsx')?[p]:[];});
+ const inside=walk('src/components').filter(p=>!/[\\/]landing[\\/]/.test(p)&&!p.endsWith('OfflineApp.tsx')&&/<main[\s>]/.test(readFileSync(p,'utf8')));
+ assert.deepEqual(inside,[]);
+});

@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import os
 from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 import cv2
@@ -27,6 +28,26 @@ class AnalysisCancelled(RuntimeError):
     pass
 
 
+@dataclass
+class PosePrefix:
+    """The poses `detect_exercise` already computed for the first analysed frames of one video, and the tracker after the
+    last of them (2026-12-07, speed: the analysis used to compute these ~10 s again). `analyze_video` takes them over only
+    for the same video, engine, chosen person and sampling, so its frames are exactly the ones it would compute itself:
+    the same frames go through the same tracker in the same order. Used once."""
+    path: Path
+    engine: object
+    target: dict | None
+    stride: int
+    detect_every: int
+    tracker: PersonTracker
+    poses: list = field(default_factory=list)
+    used: bool = False
+
+    def fits(self, path: Path, engine, target: dict | None, stride: int, detect_every: int) -> bool:
+        return (not self.used and Path(path) == self.path and engine is self.engine and target == self.target
+                and stride == self.stride and detect_every == self.detect_every)
+
+
 # 종목 자동 인식: the team ST-GCN/TCN action head over the first DETECT_SECONDS after the exerciser is first seen.
 # On the team's cached keypoints (15 fps, the app's window normalization) the first 10 s pick the exercise in 69/72 test and
 # 361/391 development videos; the misses are mostly deadlift or bench press taken for squat (work/stgcn_eval, 2026-12-03).
@@ -34,9 +55,11 @@ DETECT_SECONDS, DETECT_SCAN_LIMIT, DETECT_MIN_FRAMES, DETECT_UNSURE = 10.0, 40.0
 
 
 def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lambda *_: None,
-                    is_cancelled: Callable[[], bool] = lambda: False, *, engine=None, target: dict | None = None) -> dict:
+                    is_cancelled: Callable[[], bool] = lambda: False, *, engine=None, target: dict | None = None,
+                    keep: list | None = None) -> dict:
     """Guess the exercise of an upload from its first seconds. Returns {exercise, probabilities, confident, seconds, frames,
-    model}; raises ValueError when too few frames show the person (the user then picks the exercise)."""
+    model}; raises ValueError when too few frames show the person (the user then picks the exercise). With `keep` (a list),
+    a PosePrefix of the computed poses is appended for `analyze_video(prefix=...)`."""
     if not stgcn.available():
         raise ValueError("종목 자동 인식 모델이 없어 종목을 알아낼 수 없습니다. 종목을 직접 골라 다시 분석해 주세요.")
     engine = engine or get_engine()
@@ -56,6 +79,7 @@ def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lamb
         if target:
             tracker.seed(np.asarray(target["box"], dtype=np.float64) * np.array([width, height, width, height]))
         stride, frame_index, first, seen, timestamp = max(1, round(fps / ANALYSIS_FPS)), 0, None, 0, 0.
+        poses = []  # every analysed frame's PoseResult, in order (PosePrefix)
         on_progress(1, "종목을 자동으로 확인하고 있습니다.")
         while capture.grab():
             if is_cancelled():
@@ -69,6 +93,7 @@ def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lamb
             timestamp = frame_index / fps
             frame_index += 1
             pose = engine.estimate(image, tracker)
+            poses.append(pose)
             if pose.keypoints is not None:
                 first = timestamp if first is None else first
                 seen += 1
@@ -82,6 +107,8 @@ def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lamb
             raise ValueError("영상 앞부분에서 운동자를 충분히 찾지 못해 종목을 자동으로 알아내지 못했습니다. 종목을 직접 골라 다시 분석해 주세요.")
         probabilities = model.action()
         exercise = max(probabilities, key=probabilities.get)
+        if keep is not None:
+            keep.append(PosePrefix(Path(path), engine, target, stride, DETECT_EVERY, tracker, poses))
         return {"exercise": exercise, "probabilities": probabilities, "confident": probabilities[exercise] >= DETECT_UNSURE,
                 "seconds": round(timestamp - (first or 0.), 2), "frames": seen, "model": stgcn.VERSION}
     finally:
@@ -90,9 +117,11 @@ def detect_exercise(path: Path, on_progress: Callable[[float, str], None] = lamb
 
 def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str], None] = lambda *_: None,
                   is_cancelled: Callable[[], bool] = lambda: False, *, engine=None, track: bool = True,
-                  detect_every: int | None = None, with_3d: bool = True, target: dict | None = None) -> dict:
+                  detect_every: int | None = None, with_3d: bool = True, target: dict | None = None,
+                  prefix: PosePrefix | None = None) -> dict:
     """`target` is the person the user picked ({candidate, time, box: normalised xyxy}); the tracker is locked onto them.
-    `engine`, `track`, `detect_every` and `with_3d` exist for model comparisons (scripts/compare_pose_models.py)."""
+    `engine`, `track`, `detect_every` and `with_3d` exist for model comparisons (scripts/compare_pose_models.py).
+    `prefix`: poses detect_exercise already computed for this video (taken only when they fit, see PosePrefix)."""
     engine = engine or get_engine()
     if not engine.ensure_loaded():
         raise ModelUnavailable(engine.status())
@@ -116,13 +145,18 @@ def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str],
         kalman = KalmanPoints()  # 관절 안정화: the counter reads filtered joints, frames keep the RTMPose points
         # Team ST-GCN/TCN phase model counts the joint path; the rule counter stays for joint angles (and as fallback).
         model = stgcn.StgcnCounter(exercise, width / height) if stgcn.available() and exercise in stgcn.CLASSES else None
-        tracker = PersonTracker(detect_every or DETECT_EVERY) if track else None
-        if tracker is not None and target:
-            tracker.seed(np.asarray(target["box"], dtype=np.float64) * np.array([width, height, width, height]))
+        stride = max(1, round(fps / ANALYSIS_FPS))
+        reused: list = []
+        if track and prefix is not None and prefix.fits(path, engine, target, stride, detect_every or DETECT_EVERY):
+            prefix.used = True
+            tracker, reused = prefix.tracker, prefix.poses  # the tracker as it was after the last reused frame
+        else:
+            tracker = PersonTracker(detect_every or DETECT_EVERY) if track else None
+            if tracker is not None and target:
+                tracker.seed(np.asarray(target["box"], dtype=np.float64) * np.array([width, height, width, height]))
         feet = bool(getattr(engine, "has_feet", False))
         timing: dict[str, list[float]] = {"detector": [], "pose": []}
         frames = []
-        stride = max(1, round(fps / ANALYSIS_FPS))
         frame_index = 0
         previous_time = -1.
         on_progress(1, "영상을 읽고 실제 관절 좌표를 추출하고 있습니다.")
@@ -148,7 +182,7 @@ def analyze_video(path: Path, exercise: str, on_progress: Callable[[float, str],
             if timestamp > MAX_DURATION_SECONDS + .05:
                 raise ValueError("영상의 실제 길이가 180초 제한을 초과합니다.")
             previous_time = timestamp
-            pose = engine.estimate(image, tracker)
+            pose = reused[len(frames)] if len(frames) < len(reused) else engine.estimate(image, tracker)
             frame = counter_update(counter, kalman, pose.keypoints, timestamp, model)
             if pose.keypoints is None and pose.reason == "multiple_people":
                 frame["tracking_reason"] = "multiple_people"

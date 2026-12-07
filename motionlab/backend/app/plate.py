@@ -79,7 +79,9 @@ def progress_knots(rep, times, depth):
     return [[float(t) for t, _ in pairs], np.maximum.accumulate([p for _, p in pairs]).tolist()]
 
 
-def analyze_plate_video(path, exercise, options, progress=lambda *_: None, cancelled=lambda: False, *, target=None):
+def analyze_plate_video(path, exercise, options, progress=lambda *_: None, cancelled=lambda: False, *, target=None, prefix=None):
+    """`prefix`: poses the exercise recognition already computed (analysis.PosePrefix), handed to the one analyze_video call."""
+    reuse = {'prefix': prefix} if prefix is not None else {}
     from .plate_vendor.jobs import process_video
     from .plate_device import configured_device
     from .plate_vendor.core.geometry import plate_geometry, box_angle_reliable
@@ -94,7 +96,7 @@ def analyze_plate_video(path, exercise, options, progress=lambda *_: None, cance
     selected_filter=None
     if target is not None:
         from .plate_association import detection_filter
-        pose=analyze_video(path,exercise,lambda p,s:progress(min(46,.46*p),s),cancelled,target=target)
+        pose=analyze_video(path,exercise,lambda p,s:progress(min(46,.46*p),s),cancelled,target=target,**reuse)
         selected_filter=detection_filter(pose)
         if cancelled():raise AnalysisCancelled('사용자가 분석을 취소했습니다.')
     def on_frame(seq, timestamp, image, state):
@@ -122,7 +124,7 @@ def analyze_plate_video(path, exercise, options, progress=lambda *_: None, cance
         # counter found them. Keep the joint result instead of a silent 0 (or a failed analysis).
         tracking = result['plate_frames']/max(1, result['frames'])
         return joint_fallback(path, exercise, opts, digest, tracking, progress, cancelled, target,
-            reason='person_selection' if target is not None else None,pose=pose,execution=execution)
+            reason='person_selection' if target is not None else None,pose=pose,execution=execution,reuse=reuse)
     association=None
     if target is not None:
         from .plate_association import check_association
@@ -132,7 +134,7 @@ def analyze_plate_video(path, exercise, options, progress=lambda *_: None, cance
                 progress,cancelled,target,reason='person_selection',pose=pose,association=association,execution=execution)
         pose['plate_association']=association
     if pose is None:
-        pose = analyze_video(path, exercise, lambda p,s: progress(min(96,50+.46*p), s), cancelled, target=target)
+        pose = analyze_video(path, exercise, lambda p,s: progress(min(96,50+.46*p), s), cancelled, target=target, **reuse)
     tracking = result['plate_frames']/max(1, result['frames'])
     # Plate + pose path switch (count_paths): plate repetitions while the plate is detected (+0.5 s), joint ones elsewhere.
     seen = seen_intervals([r['t'] for r in rows], [r.get('plate', {}).get('src') for r in rows])
@@ -226,12 +228,12 @@ FALLBACK_NOTES = {
 
 
 def joint_fallback(path, exercise, opts, digest, tracking, progress, cancelled, target, reason=None,pose=None,association=None,
-                   plate_count=None,execution=None,paths=None):
+                   plate_count=None,execution=None,paths=None,reuse=None):
     """The joint (RTMPose) analysis as the result of a plate upload whose plate counting found nothing."""
     reason = reason or ('no_plate' if tracking < .05 else 'no_reps')
     if pose is None:
         progress(48, "원판 반복을 찾지 못해 관절 움직임으로 분석하고 있습니다.")
-        pose = analyze_video(path, exercise, lambda p, s: progress(min(98, 50+.48*p), s), cancelled, target=target)
+        pose = analyze_video(path, exercise, lambda p, s: progress(min(98, 50+.48*p), s), cancelled, target=target, **(reuse or {}))
     if execution:
         pose['plate_execution'] = execution
     if paths:

@@ -134,6 +134,7 @@ class StartPoseSelector:
     def reset(self, lost: bool = False) -> None:
         self.tracks: list[dict] = []
         self.lost = lost  # searching again after the chosen person disappeared
+        self.crowded_at: float | None = None  # last time two or more comparable people were in view (select_live)
 
     def update(self, timestamp: float, people: list[tuple[np.ndarray, np.ndarray | None]], size: tuple[int, int]) -> dict:
         width, height = size
@@ -178,16 +179,22 @@ class StartPoseSelector:
 
 
 LIVE_CANDIDATES = 3  # pose runs once per candidate while choosing, so the live search looks at the three largest people
+CROWD_SECONDS = 1.0  # a second person seen this recently still counts as "in view" (select_live)
 
 
 def select_live(engine, selector: StartPoseSelector, tracker, image: np.ndarray, timestamp: float):
-    """One live frame while no exerciser is chosen. One person in view (no comparable second person) is chosen at once, as
+    """One live frame while no exerciser is chosen. One person in view (no comparable second person for CROWD_SECONDS) is chosen at once, as
     before; with two or more, every candidate's pose advances the start-pose holds and the tracker locks onto whoever completes
     one. Returns (PoseResult of the chosen person or an empty one, target status)."""
     from .inference import PoseResult
     height, width = image.shape[:2]
     boxes = candidates_of(engine.detect(image), limit=LIVE_CANDIDATES)
-    if len(boxes) == 1:
+    if len(boxes) >= 2:
+        selector.crowded_at = timestamp
+    # One person is chosen at once only when nobody else was in view for CROWD_SECONDS: the detector misses the second person
+    # of a pair for a frame or two (12-06, squat_2: 14 of 86 frames, up to 0.5 s), which must not skip the start-pose hold.
+    alone = selector.crowded_at is None or timestamp - selector.crowded_at > CROWD_SECONDS
+    if len(boxes) == 1 and alone:
         pose = engine.pose_box(image, boxes[0])
         if pose.keypoints is not None:
             tracker.seed(boxes[0])

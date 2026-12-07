@@ -77,7 +77,7 @@ export function RecordsView({onOpenSession,onNavigate,initialDate=null,onDateCha
  const upsert=(entry:WorkoutEntry)=>setEntries(old=>[entry,...old.filter(e=>e.id!==entry.id)]);
  const compare=(id:string)=>{setSeed({id,n:Date.now()});requestAnimationFrame(()=>document.getElementById('rec-compare')?.scrollIntoView({behavior:motionOk()?'smooth':'auto',block:'start'}));};
  const anonymous=state==='auth';
- return <TrainingHub onChange={bump} onDate={select} onOpenSession={id=>onOpenSession(id)} refreshToken={reload} calendar={<div className="rec-root">
+ return <TrainingHub onChange={bump} onDate={select} onOpenSession={id=>onOpenSession(id)} refreshToken={reload} initialTab={initialDate?'calendar':'workout'} calendar={<div className="rec-root">
   <PageHeader className="rec-intro" eyebrow="운동 기록" title="하루하루 쌓이는 나의 운동" description="달력에서 운동한 날을 고르고, 기록을 이어가세요." actions={
    <div className="rec-intro-actions"><button type="button" className="button button-light" onClick={()=>onNavigate('stats')}><ChartColumn size={16}/>통계 보기</button><button type="button" className="button button-dark" onClick={()=>onNavigate('upload')}><Plus size={16}/>영상 분석</button></div>}><HelpLink section="records"/></PageHeader>
   {anonymous?<section className="panel rec-auth" aria-labelledby="rec-auth-heading">
@@ -100,7 +100,7 @@ export function RecordsView({onOpenSession,onNavigate,initialDate=null,onDateCha
        <div><dt>총 반복</dt><dd>{formatCount(month.reps)}<small>회</small></dd></div>
        <div><dt>볼륨</dt><dd>{formatVolume(month.volume)}</dd></div>
       </dl>
-      <p className="muted small">볼륨 = 세트 × 반복 × 무게(무게가 없으면 0). {month.demoEntries?<strong className="rec-demo-text">이번 달 수치에 더미 기록 {month.demoEntries}건이 포함돼 있어요.</strong>:'자동 기록의 반복 수는 추정값이에요(업로드 영상은 원판 추적, 웹캠은 관절 위치).'}</p>
+      <p className="muted small">볼륨 = 세트 × 반복 × 무게(무게가 없으면 0). {month.demoEntries?<strong className="rec-demo-text">이번 달 수치에 더미 기록 {month.demoEntries}건이 포함돼 있어요.</strong>:'자동 기록의 반복 수는 영상에서 센 추정값이에요(원판 추적 또는 관절 움직임).'}</p>
      </div>
     </section>
     <Drawer title={`${selected} 운동 기록`} open={dayOpen} onOpenChange={setDayOpen}><DayPanel key={selected} date={selected} today={today} entries={byDate[selected]??[]} sessions={sessions} loading={fetching}

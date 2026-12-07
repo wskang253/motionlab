@@ -48,7 +48,7 @@ function HeroStage(){
 }
 
 const FEATURES=[
- {id:'upload',no:'01',icon:Upload,title:'측면 영상 하나면 충분해요',lede:'원판 지름만 알려 주면 영상 속 원판을 따라가며 반복을 나눠요.',points:['스쿼트 · 벤치프레스 · 데드리프트','MP4 · 90MB · Full HD 이하, 최대 3분','바 무게와 키를 넣으면 간이 파워·분절 길이까지'],visual:'pipeline'},
+ {id:'upload',no:'01',icon:Upload,title:'측면 영상 하나면 충분해요',lede:'원판 지름만 알려 주면 영상 속 원판을 따라가며 반복을 나눠요.',points:['스쿼트 · 벤치프레스 · 데드리프트','MP4 · WebM · MOV, 최대 3분 · 300MB','바 무게와 키를 넣으면 간이 파워·분절 길이까지'],visual:'pipeline'},
  {id:'result',no:'02',icon:ScanLine,title:'한 세트를 반복 단위로',lede:'몇 번 했는지보다, 몇 번째 반복에서 무엇이 달라졌는지 보여 줘요.',points:['횟수 · 이동 거리 · 올리는 속도 · 템포','진행 바와 포지션 1–5로 같은 장면 바로 찾기','2D 골격 · 원판 경로 · 3D 자세'],visual:'reps'},
  {id:'compare',no:'03',icon:GitCompareArrows,title:'같은 순간끼리 나란히',lede:'내 이전 기록이나 기준 영상과 같은 원판 높이의 순간을 맞춰 비교해요.',points:['포지션 맞춤으로 속도가 달라도 같은 자세끼리','포지션별 각도·높이 차이 표','두 골격을 겹쳐 관절 방향만 비교'],visual:'compare'},
  {id:'live',no:'04',icon:Camera,title:'운동하면서 바로 확인',lede:'웹캠 앞에서 운동하면 골격과 추정 횟수를 실시간으로 보여 줘요.',points:['촬영 각도 확인 뒤 자동으로 세기 시작','음성으로 횟수 듣기 · 기준 영상 따라하기','휴대폰 웹캠 앱(DroidCam 등)도 카메라로'],visual:'live'},
@@ -116,7 +116,7 @@ export function LandingPage(){
      <article><Cpu size={26}/><h3>GPU가 있으면 자동으로</h3><p>모델마다 GPU와 CPU 속도를 재서 빠른 쪽을 골라요. GPU가 실패하면 CPU로 이어서 분석해요.</p></article>
      <article><WifiOff size={26}/><h3>인터넷 없이 작동</h3><p>내려받은 뒤에는 인터넷이 없어도 돼요. 선택 기능인 AI 설명만 인터넷과 API 키(앱에서 입력)가 필요해요.</p></article>
     </div>
-    <p className="lp-models">사용 모델 · YOLOX(사람 찾기) · RTMPose(관절) · VideoPose3D(3D 자세, CC BY-NC 4.0) · 팀 원판 검출 모델</p>
+    <p className="lp-models">사용 모델 · YOLOX(사람 찾기) · RTMPose(관절) · VideoPose3D(3D 자세, CC BY-NC 4.0) · 팀 원판 검출 모델 · 팀 ST-GCN/TCN(관절 횟수·종목 인식)</p>
    </div></section>
 
    <section className="lp-section lp-start" id="start" aria-labelledby="lp-start-title"><div className="lp-wrap">

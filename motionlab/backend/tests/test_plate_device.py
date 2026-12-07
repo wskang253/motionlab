@@ -34,7 +34,7 @@ def sessions(monkeypatch):
     made = []
 
     def make(path, providers, threads, **options):
-        assert threads == 2
+        assert threads == pd.THREADS  # 4 on a 4+ core PC (2026-12-07, was 2)
         assert options['allow_spinning'] is False
         session = Session(providers[0])
         made.append(session)

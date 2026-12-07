@@ -248,6 +248,7 @@ class LiveEngine(Engine):
     def __init__(self):
         super().__init__()
         self.lost = False
+        self.only_a = False
 
     def detect(self, image):
         return np.array([[30., 2., 62., 63.], [2., 10., 26., 60.]])
@@ -356,6 +357,36 @@ def test_live_one_person_is_chosen_at_once(app, monkeypatch):
     frames = live_frames(app, engine, [0, .2])
     assert frames[0]["target"]["state"] == "locked" and frames[0]["target"]["alone"] and len(frames[0]["keypoints"]) == 17
     assert frames[0]["camera"] == {"state": "checking", "hold": 0., "required": 1., "issue": "not_start_pose"}  # squatting
+
+
+def test_live_detector_missing_the_second_person_does_not_skip_the_hold(app, monkeypatch):
+    """12-06 integration test (squat_2): the second person of a pair drops out of detection for a frame or two. That frame
+    must not count as "one person in view" (chosen at once); the start-pose hold still decides, and only a person who has
+    really been alone for over CROWD_SECONDS is chosen at once."""
+    engine = LiveEngine()
+    both = LiveEngine.detect
+
+    def detect(self, image):
+        boxes = both(self, image)
+        return boxes[:1] if self.only_a else boxes  # A only (the larger, holding the start pose)
+    monkeypatch.setattr(LiveEngine, "detect", detect)
+    monkeypatch.setattr("app.main._engine", lambda: engine)
+
+    def gap(timestamp):
+        engine.only_a = round(timestamp, 2) in (.6, .8)  # B missed for two frames
+    frames = live_frames(app, engine, [t / 5 for t in range(13)], gap)
+    assert [f["target"]["state"] for f in frames[:10]] == ["searching"] * 10  # the old code locked at 0.6 s
+    assert frames[4]["target"]["hold"] == pytest.approx(.8) and not frames[4]["target"].get("alone")
+    assert frames[10]["target"]["state"] == "locked"  # A after the full 2 s hold
+
+    engine2 = LiveEngine()
+    monkeypatch.setattr("app.main._engine", lambda: engine2)
+
+    def left(timestamp):
+        engine2.only_a = timestamp >= .4  # B really leaves at 0.4 s
+    frames = live_frames(app, engine2, [0, .2, .4, .6, 1.3, 1.5], left)
+    assert [f["target"]["state"] for f in frames] == ["searching"] * 4 + ["locked"] * 2
+    assert frames[4]["target"]["alone"]  # 1.3 - 0.2 > 1 s alone: chosen at once, as before
 
 
 # ---------------------------------------------------------------- live camera-angle check
